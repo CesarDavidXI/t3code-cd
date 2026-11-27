@@ -816,6 +816,16 @@
       "name": "iobuffer",
       "license": "MIT",
       "sourceUrl": "https://github.com/image-js/iobuffer"
+    },
+    {
+      "repositoryUrl": "https://github.com/github/copilot-agent-runtime.git",
+      "version": "2.0.4",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/github/copilot-agent-runtime/tree/main/src/sdk/nodejs",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright (c) Microsoft Corporation."]
+      }
     }
   ]
 }

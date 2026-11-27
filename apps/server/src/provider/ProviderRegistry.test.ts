@@ -86,6 +86,7 @@ import type {
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
+import { BUILT_IN_DRIVERS } from "./builtInDrivers.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
@@ -94,6 +95,16 @@ import * as ProviderHostPathWatcher from "./ProviderHostPathWatcher.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { providerHostEnvironment } from "../policy/managedProviders.ts";
 vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
+
+describe("Copilot provider registration", () => {
+  it("resolves the built-in driver by its stable kind", () => {
+    const driverKind = ProviderDriverKind.make("copilot");
+    const driver = BUILT_IN_DRIVERS.find((candidate) => candidate.driverKind === driverKind);
+
+    expect(driver?.driverKind).toBe(driverKind);
+    expect(driver?.metadata.displayName).toBe("GitHub Copilot");
+  });
+});
 
 const decodeServerProvider = Schema.decodeSync(ServerProvider);
 const encodeServerProvider = Schema.encodeSync(ServerProvider);
