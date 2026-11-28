@@ -127,6 +127,43 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
 );
 
 it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
+  "leaves an unmarked legacy update untouched",
+  () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fork-launch-"));
+    try {
+      NodeFS.copyFileSync(launcher, NodePath.join(root, "launch.ps1"));
+      const native = NodePath.join(root, "native");
+      for (const [name, value] of [
+        ["win-unpacked", "current"],
+        ["win-unpacked-quota-fix", "legacy"],
+      ] as const) {
+        const directory = NodePath.join(native, name);
+        NodeFS.mkdirSync(directory, { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(directory, "T3 Code (Nightly).exe"), value);
+      }
+      const result = NodeChildProcess.spawnSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-File", NodePath.join(root, "launch.ps1"), "-ApplyOnly"],
+        { encoding: "utf8" },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+      ).toBe("current");
+      expect(
+        NodeFS.readFileSync(
+          NodePath.join(native, "win-unpacked-quota-fix", "T3 Code (Nightly).exe"),
+          "utf8",
+        ),
+      ).toBe("legacy");
+      expect(NodeFS.readdirSync(native)).toEqual(["win-unpacked", "win-unpacked-quota-fix"]);
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   "refuses activation while another launcher holds the installation lock",
   () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fork-launch-"));

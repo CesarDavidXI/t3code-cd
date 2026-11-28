@@ -6,7 +6,6 @@ $native = Join-Path $PSScriptRoot 'native'
 $forkBuild = Join-Path $native 'win-unpacked'
 $forkExe = Join-Path $forkBuild 'T3 Code (Nightly).exe'
 $activationMarker = Join-Path $native '.local-fork-activation-pending'
-$legacyBuild = Join-Path $native 'win-unpacked-quota-fix'
 $readyFile = '.local-fork-ready'
 $t3Profile = Join-Path $env:USERPROFILE '.t3'
 $desktopProfile = Join-Path $env:APPDATA 't3code-v2'
@@ -40,8 +39,6 @@ $candidates = @(Get-ChildItem -LiteralPath $native -Directory | Where-Object {
   $_.Name -match '^win-unpacked-update-[a-f0-9]{12}$' -and
     (Test-Path -LiteralPath (Join-Path $_.FullName $readyFile) -PathType Leaf)
 })
-$legacyPending = (Test-Path -LiteralPath (Join-Path $legacyBuild 'T3 Code (Nightly).exe') -PathType Leaf) -and
-  -not (Test-Path -LiteralPath (Join-Path $forkBuild $readyFile) -PathType Leaf)
 if ($Check) {
   [pscustomobject]@{
     Executable = $forkExe
@@ -50,14 +47,14 @@ if ($Check) {
     ExistingDesktopProfile = Test-Path -LiteralPath $desktopProfile -PathType Container
     StockAppRunning = $officialRunning
     ForkAppRunning = $forkRunning
-    UpdatePending = $candidates.Count -gt 0 -or $legacyPending
+    UpdatePending = $candidates.Count -gt 0
   }
   exit
 }
 if ($candidates.Count -gt 1) {
   throw 'Multiple fork updates are ready; preserve them and resolve the ambiguity before launching.'
 }
-if ($officialRunning -or ($forkRunning -and ($candidates.Count -gt 0 -or $legacyPending))) {
+if ($officialRunning -or ($forkRunning -and $candidates.Count -gt 0)) {
   if ($ApplyOnly) { throw 'Quit the running T3 Code before applying an update.' }
   Add-Type -AssemblyName System.Windows.Forms
   [void][System.Windows.Forms.MessageBox]::Show(
@@ -66,7 +63,7 @@ if ($officialRunning -or ($forkRunning -and ($candidates.Count -gt 0 -or $legacy
   )
   exit
 }
-$pending = if ($candidates.Count -eq 1) { $candidates[0].FullName } elseif ($legacyPending) { $legacyBuild } else { $null }
+$pending = if ($candidates.Count -eq 1) { $candidates[0].FullName } else { $null }
 if ($pending) {
   if (-not (Test-Path -LiteralPath (Join-Path $pending 'T3 Code (Nightly).exe') -PathType Leaf)) {
     throw "Ready update is missing its executable: $pending"
