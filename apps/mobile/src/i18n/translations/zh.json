@@ -5707,5 +5707,6 @@
   "f6cf1627f4acc5ef": "评论可见范围",
   "eb1fd384ad5919dd": "内部备注",
   "b45f0b467e9406d0": "回复客户",
-  "fbc190a530291f79": "在运行 T3 的托管环境中登录 GitHub Copilot CLI，然后刷新提供程序状态。VS Code 登录是独立的，不会复用。"
+  "fbc190a530291f79": "在运行 T3 的托管环境中登录 GitHub Copilot CLI，然后刷新提供程序状态。VS Code 登录是独立的，不会复用。",
+  "15e5597f8f93ce12": "{start} 至 {end}"
 }

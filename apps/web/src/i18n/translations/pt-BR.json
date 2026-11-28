@@ -10892,6 +10892,7 @@
   "d6845667c3278af2": "Não autenticado",
   "7813f10f3f534004": "Status desconhecido",
   "4f3c3b40b25cac07": "Alternar visibilidade da conta de controle de versão",
+  "fc3bfdc366686e4b": "Alternar visibilidade da conta de controle de versão: {account}",
   "16ffdd2f02752973": "Alternar detalhes de {label}",
   "b98fef2c26258e7b": "Oferecer {label} ao adicionar ou publicar um projeto",
   "516da46e1bc929e2": "Ambiente do servidor",
@@ -13049,5 +13050,11 @@
   "0d50b5bfe7151ece": "Não foi possível baixar o arquivo",
   "eb1fd384ad5919dd": "Nota interna",
   "b45f0b467e9406d0": "Responder ao cliente",
-  "fbc190a530291f79": "Entre na GitHub Copilot CLI no ambiente que hospeda o T3 e atualize o status do provedor. O login do VS Code é separado e não é reutilizado."
+  "fbc190a530291f79": "Entre na GitHub Copilot CLI no ambiente que hospeda o T3 e atualize o status do provedor. O login do VS Code é separado e não é reutilizado.",
+  "f7d23e9aa61858d7": "Modelo usado",
+  "85ed47d29d173b57": "Créditos de IA",
+  "b7f3b25aa4728015": "(parcial)",
+  "17554cfe5cad2ded": "Tokens de entrada",
+  "8435cf543bf90afc": "Tokens de saída",
+  "76d4b51d0433f30e": "Altere o token de ambiente do provedor para usar outra conta."
 }

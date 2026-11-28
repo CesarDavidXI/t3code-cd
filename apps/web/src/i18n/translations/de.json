@@ -10894,6 +10894,7 @@
   "d6845667c3278af2": "Nicht authentifiziert",
   "7813f10f3f534004": "Status unbekannt",
   "4f3c3b40b25cac07": "Sichtbarkeit des Versionskontrollkontos umschalten",
+  "fc3bfdc366686e4b": "Sichtbarkeit des Versionskontrollkontos umschalten: {account}",
   "16ffdd2f02752973": "Details zu {label} umschalten",
   "b98fef2c26258e7b": "{label} beim Hinzufügen oder Veröffentlichen eines Projekts anbieten",
   "516da46e1bc929e2": "Server-Umgebung",
@@ -13049,5 +13050,11 @@
   "0d50b5bfe7151ece": "Datei konnte nicht heruntergeladen werden",
   "eb1fd384ad5919dd": "Interne Notiz",
   "b45f0b467e9406d0": "Dem Kunden antworten",
-  "fbc190a530291f79": "Melde dich auf dem T3-Hostingcomputer mit der GitHub Copilot CLI an und aktualisiere danach den Providerstatus. Die Anmeldung in VS Code ist separat und wird nicht wiederverwendet."
+  "fbc190a530291f79": "Melde dich auf dem T3-Hostingcomputer mit der GitHub Copilot CLI an und aktualisiere danach den Providerstatus. Die Anmeldung in VS Code ist separat und wird nicht wiederverwendet.",
+  "f7d23e9aa61858d7": "Verwendetes Modell",
+  "85ed47d29d173b57": "KI-Credits",
+  "b7f3b25aa4728015": "(teilweise)",
+  "17554cfe5cad2ded": "Eingabetokens",
+  "8435cf543bf90afc": "Ausgabetokens",
+  "76d4b51d0433f30e": "Ändere das Umgebungstoken des Anbieters, um ein anderes Konto zu verwenden."
 }

@@ -5720,5 +5720,6 @@
   "f6cf1627f4acc5ef": "Visibilidade do comentário",
   "eb1fd384ad5919dd": "Nota interna",
   "b45f0b467e9406d0": "Responder ao cliente",
-  "fbc190a530291f79": "Entre na GitHub Copilot CLI no ambiente que hospeda o T3 e atualize o status do provedor. O login do VS Code é separado e não é reutilizado."
+  "fbc190a530291f79": "Entre na GitHub Copilot CLI no ambiente que hospeda o T3 e atualize o status do provedor. O login do VS Code é separado e não é reutilizado.",
+  "15e5597f8f93ce12": "{start} a {end}"
 }

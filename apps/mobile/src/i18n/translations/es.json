@@ -5720,5 +5720,6 @@
   "f6cf1627f4acc5ef": "Visibilidad del comentario",
   "eb1fd384ad5919dd": "Nota interna",
   "b45f0b467e9406d0": "Responder al cliente",
-  "fbc190a530291f79": "Inicia sesión en GitHub Copilot CLI en el entorno de alojamiento de T3 y luego actualiza el estado del proveedor. El inicio de sesión de VS Code es independiente y no se reutiliza."
+  "fbc190a530291f79": "Inicia sesión en GitHub Copilot CLI en el entorno de alojamiento de T3 y luego actualiza el estado del proveedor. El inicio de sesión de VS Code es independiente y no se reutiliza.",
+  "15e5597f8f93ce12": "{start} a {end}"
 }

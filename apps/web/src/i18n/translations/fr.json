@@ -10892,6 +10892,7 @@
   "d6845667c3278af2": "Non authentifié",
   "7813f10f3f534004": "Statut inconnu",
   "4f3c3b40b25cac07": "Afficher ou masquer le compte de gestion de versions",
+  "fc3bfdc366686e4b": "Afficher ou masquer le compte de gestion de versions: {account}",
   "16ffdd2f02752973": "Afficher ou masquer les détails de {label}",
   "b98fef2c26258e7b": "Proposer {label} lors de l’ajout ou de la publication d’un projet",
   "516da46e1bc929e2": "Environnement serveur",
@@ -13049,5 +13050,11 @@
   "0d50b5bfe7151ece": "Impossible de télécharger le fichier",
   "eb1fd384ad5919dd": "Note interne",
   "b45f0b467e9406d0": "Répondre au client",
-  "fbc190a530291f79": "Connectez-vous à GitHub Copilot CLI sur l’environnement qui héberge T3, puis actualisez l’état du fournisseur. La connexion à VS Code est distincte et n’est pas réutilisée."
+  "fbc190a530291f79": "Connectez-vous à GitHub Copilot CLI sur l’environnement qui héberge T3, puis actualisez l’état du fournisseur. La connexion à VS Code est distincte et n’est pas réutilisée.",
+  "f7d23e9aa61858d7": "Modèle utilisé",
+  "85ed47d29d173b57": "Crédits IA",
+  "b7f3b25aa4728015": "(partiel)",
+  "17554cfe5cad2ded": "Tokens d’entrée",
+  "8435cf543bf90afc": "Tokens de sortie",
+  "76d4b51d0433f30e": "Modifiez le jeton d’environnement du fournisseur pour utiliser un autre compte."
 }

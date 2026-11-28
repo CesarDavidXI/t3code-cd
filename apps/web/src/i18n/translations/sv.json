@@ -10900,6 +10900,7 @@
   "d6845667c3278af2": "Inte autentiserad",
   "7813f10f3f534004": "Status okänd",
   "4f3c3b40b25cac07": "Växla synlighet för versionshanteringskonton",
+  "fc3bfdc366686e4b": "Växla synlighet för versionshanteringskonton: {account}",
   "16ffdd2f02752973": "Växla detaljer för {label}",
   "b98fef2c26258e7b": "Erbjud {label} när ett projekt läggs till eller publiceras",
   "516da46e1bc929e2": "Servermiljö",
@@ -13056,5 +13057,11 @@
   "0d50b5bfe7151ece": "Det gick inte att ladda ned filen",
   "eb1fd384ad5919dd": "Intern anteckning",
   "b45f0b467e9406d0": "Svara kunden",
-  "fbc190a530291f79": "Logga in i GitHub Copilot CLI i T3-värdmiljön och uppdatera sedan leverantörsstatusen. VS Code-inloggningen är separat och återanvänds inte."
+  "fbc190a530291f79": "Logga in i GitHub Copilot CLI i T3-värdmiljön och uppdatera sedan leverantörsstatusen. VS Code-inloggningen är separat och återanvänds inte.",
+  "f7d23e9aa61858d7": "Använd modell",
+  "85ed47d29d173b57": "AI-krediter",
+  "b7f3b25aa4728015": "(delvis)",
+  "17554cfe5cad2ded": "Indatatoken",
+  "8435cf543bf90afc": "Utdatatoken",
+  "76d4b51d0433f30e": "Ändra leverantörens miljötoken för att använda ett annat konto."
 }

@@ -5726,5 +5726,6 @@
   "f6cf1627f4acc5ef": "Sichtbarkeit des Kommentars",
   "eb1fd384ad5919dd": "Interne Notiz",
   "b45f0b467e9406d0": "Dem Kunden antworten",
-  "fbc190a530291f79": "Melde dich auf dem T3-Hostingcomputer mit der GitHub Copilot CLI an und aktualisiere danach den Providerstatus. Die Anmeldung in VS Code ist separat und wird nicht wiederverwendet."
+  "fbc190a530291f79": "Melde dich auf dem T3-Hostingcomputer mit der GitHub Copilot CLI an und aktualisiere danach den Providerstatus. Die Anmeldung in VS Code ist separat und wird nicht wiederverwendet.",
+  "15e5597f8f93ce12": "{start} bis {end}"
 }
