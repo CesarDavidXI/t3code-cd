@@ -210,6 +210,7 @@ interface CopilotThreadState {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly session: CopilotSession;
   model: string | undefined;
+  starting: boolean;
   activeTurn: {
     readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
     readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
@@ -354,6 +355,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
             updatedAt: createdAt,
           } satisfies OrchestrationV2ProviderThread,
           model,
+          starting: false,
           activeTurn: null,
           messages: [],
           runtimeRequests: new Map(),
@@ -544,6 +546,12 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               driver: COPILOT_PROVIDER,
             });
           }
+          if (thread.starting || thread.activeTurn) {
+            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+              driver: COPILOT_PROVIDER,
+              detail: "A Copilot turn is already running in this thread.",
+            });
+          }
           if (turnInput.message.attachments.length > 0) {
             return yield* new ProviderAdapter.ProviderAdapterProtocolError({
               driver: COPILOT_PROVIDER,
@@ -558,7 +566,11 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
             driver: COPILOT_PROVIDER,
             nativeTurnId: `${thread.session.sessionId}:${turnInput.runId}:${turnInput.attemptId}`,
           });
+          thread.starting = true;
           const startTurn = Effect.gen(function* () {
+            const activeTurn = { input: turnInput, providerTurnId, interrupted: false };
+            thread.activeTurn = activeTurn;
+            thread.starting = false;
             const startedAt = yield* DateTime.now;
             const providerTurn: OrchestrationV2ProviderTurn = {
               id: providerTurnId,
@@ -572,8 +584,6 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               completedAt: null,
               model: selectedModel,
             };
-            const activeTurn = { input: turnInput, providerTurnId, interrupted: false };
-            thread.activeTurn = activeTurn;
             yield* emit({
               type: "provider_turn.updated",
               driver: COPILOT_PROVIDER,
@@ -735,6 +745,11 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                 });
           return yield* applyModel.pipe(
             Effect.andThen(Effect.forkIn(startTurn, sessionScope)),
+            Effect.onError(() =>
+              Effect.sync(() => {
+                thread.starting = false;
+              }),
+            ),
             Effect.asVoid,
           );
         }),

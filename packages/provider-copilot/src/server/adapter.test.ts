@@ -273,7 +273,7 @@ describe("Copilot provider adapter", () => {
           );
           const now = yield* DateTime.now;
 
-          yield* runtime.startTurn({
+          const turnInput: ProviderAdapter.ProviderAdapterV2TurnInput = {
             appThread: {
               createdBy: "user",
               creationSource: "web",
@@ -313,7 +313,8 @@ describe("Copilot provider adapter", () => {
             },
             modelSelection,
             runtimePolicy,
-          });
+          };
+          yield* runtime.startTurn(turnInput);
 
           const firstEvents = yield* Fiber.join(requestOrTerminalEvent);
           const firstEvent = firstEvents.find(
@@ -331,6 +332,16 @@ describe("Copilot provider adapter", () => {
             }),
           );
           expect(providerTurnId).not.toBeNull();
+          if (settlement === "approve") {
+            const overlapping = yield* Effect.exit(
+              runtime.startTurn({
+                ...turnInput,
+                runId: RunId.make("run:overlapping"),
+                attemptId: RunAttemptId.make("attempt:overlapping"),
+              }),
+            );
+            expect(Exit.isFailure(overlapping)).toBe(true);
+          }
           const settlementEvents = yield* Effect.forkScoped(
             runtime.events.pipe(
               Stream.filter(
