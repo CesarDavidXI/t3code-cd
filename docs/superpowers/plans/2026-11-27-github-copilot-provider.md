@@ -18,7 +18,6 @@
 - Use opaque SDK model IDs and fail closed for unsupported permission-bearing actions.
 - Support T3's existing web, desktop, mobile, and remote-environment paths.
 - Do not send changes to upstream `pingdotgg/t3code`.
-- Include `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` in local commits.
 
 ## Review Focus
 
