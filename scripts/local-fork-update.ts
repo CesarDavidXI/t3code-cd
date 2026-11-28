@@ -22,6 +22,7 @@ import { validateWindowsPackagedPayload } from "./build-desktop-artifact.ts";
 const COMPARED_CONFIG_KEYS = [
   "clerkPublishableKey",
   "clerkJwtTemplate",
+  "clerkCliOAuthClientId",
   "relayUrl",
   "relayClientOtlpTracesUrl",
   "relayClientOtlpTracesDataset",
@@ -154,10 +155,13 @@ export function parseBundledPublicConfig(source: string): T3CodePublicConfig {
   }
   const object = extractBalancedObject(source, start, "object");
   const tracing = findConfigObjectField(object, "relayTracing");
+  const hasCliOAuthClientId = /(?:^|[,{])\s*clerkCliOAuthClientId\s*:/.test(object);
   return {
     clerkPublishableKey: readConfigLiteral(object, "clerkPublishableKey"),
     clerkJwtTemplate: readConfigLiteral(object, "clerkJwtTemplate"),
-    clerkCliOAuthClientId: undefined,
+    clerkCliOAuthClientId: hasCliOAuthClientId
+      ? readConfigLiteral(object, "clerkCliOAuthClientId")
+      : parseLegacyBundledCliOAuthClientId(source),
     relayUrl: readConfigLiteral(object, "relayUrl"),
     mobileOtlpTracesUrl: undefined,
     mobileOtlpTracesDataset: undefined,
@@ -168,19 +172,94 @@ export function parseBundledPublicConfig(source: string): T3CodePublicConfig {
   };
 }
 
+function parseLegacyBundledCliOAuthClientId(source: string): string | undefined {
+  const call = /authorizationEndpoint:[^,]+,clientId:([A-Za-z_$][\w$]*)/.exec(source);
+  if (!call) {
+    throw new LocalForkUpdateError({
+      reason: "Packaged public config is missing the legacy Connect CLI OAuth setting.",
+    });
+  }
+  const functionStart = source.lastIndexOf("function ", call.index);
+  const caller = source.slice(functionStart < 0 ? 0 : functionStart, call.index);
+  const assignment = [
+    ...caller.matchAll(new RegExp(`(?:^|[^\\w$])${call[1]}=([A-Za-z_$][\\w$]*)\\(\\)`, "g")),
+  ].at(-1);
+  if (!assignment) {
+    throw new LocalForkUpdateError({
+      reason: "Packaged public config has an unsupported legacy Connect CLI OAuth setting.",
+    });
+  }
+  const providerFunction = assignment[1]!;
+  const definition = new RegExp(
+    `function\\s+${providerFunction}\\s*\\(\\s*\\)\\s*\\{\\s*return\\s+[A-Za-z_$][\\w$]*\\s*\\(\\s*`,
+  ).exec(source);
+  if (!definition) {
+    throw new LocalForkUpdateError({
+      reason: "Packaged public config has an unsupported legacy Connect CLI OAuth value.",
+    });
+  }
+
+  let cursor = definition.index + definition[0].length;
+  const quote = source[cursor];
+  if (quote !== '"' && quote !== "'" && quote !== "`") {
+    throw new LocalForkUpdateError({
+      reason: "Packaged public config has a non-literal legacy Connect CLI OAuth value.",
+    });
+  }
+  cursor += 1;
+  let value = "";
+  let closed = false;
+  for (; cursor < source.length; cursor += 1) {
+    const character = source[cursor]!;
+    if (character === quote) {
+      closed = true;
+      break;
+    }
+    if (character === "\\") {
+      const escaped = source[cursor + 1];
+      if (escaped !== quote && escaped !== "\\") {
+        throw new LocalForkUpdateError({
+          reason: "Packaged public config has an unsupported legacy Connect CLI OAuth escape.",
+        });
+      }
+      value += escaped;
+      cursor += 1;
+    } else if (quote === "`" && character === "$" && source[cursor + 1] === "{") {
+      throw new LocalForkUpdateError({
+        reason: "Packaged public config has a dynamic legacy Connect CLI OAuth value.",
+      });
+    } else {
+      value += character;
+    }
+  }
+  if (!closed || !/^\s*\)\s*\}/.test(source.slice(cursor + 1))) {
+    throw new LocalForkUpdateError({
+      reason: "Packaged public config has an incomplete legacy Connect CLI OAuth value.",
+    });
+  }
+  return value.trim() || undefined;
+}
+
 function readAsarPublicConfig(asarPath: string): T3CodePublicConfig {
-  const assets = Asar.listPackage(asarPath, { isPack: false }).filter((entry) =>
+  const entries = Asar.listPackage(asarPath, { isPack: false });
+  const configAssets = entries.filter((entry) =>
     /^[/\\]?apps[/\\]server[/\\]dist[/\\]client[/\\]assets[/\\]publicConfig-[^/\\]+\.js$/.test(
       entry,
     ),
   );
-  if (assets.length !== 1) {
+  const mainAssets = entries.filter((entry) =>
+    /^[/\\]?apps[/\\]server[/\\]dist[/\\]client[/\\]assets[/\\]main-[^/\\]+\.js$/.test(entry),
+  );
+  if (configAssets.length !== 1 || mainAssets.length !== 1) {
     throw new LocalForkUpdateError({
-      reason: `Expected one packaged public config asset; found ${assets.length}.`,
+      reason: `Expected one packaged Connect config and main asset; found ${configAssets.length} and ${mainAssets.length}.`,
     });
   }
-  const archivePath = assets[0]!.replaceAll("/", "\\").replace(/^\\+/, "");
-  return parseBundledPublicConfig(Asar.extractFile(asarPath, archivePath).toString("utf8"));
+  const configPath = configAssets[0]!.replaceAll("/", "\\").replace(/^\\+/, "");
+  const mainPath = mainAssets[0]!.replaceAll("/", "\\").replace(/^\\+/, "");
+  const config = Asar.extractFile(asarPath, configPath).toString("utf8");
+  const main = Asar.extractFile(asarPath, mainPath).toString("utf8");
+  return parseBundledPublicConfig(`${config}\n${main}`);
 }
 
 function publicConfigsMatch(left: T3CodePublicConfig, right: T3CodePublicConfig): boolean {

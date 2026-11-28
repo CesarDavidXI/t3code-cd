@@ -155,3 +155,36 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
     }
   },
 );
+
+it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
+  "restores the previous build after activation is interrupted",
+  () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fork-launch-"));
+    try {
+      NodeFS.copyFileSync(launcher, NodePath.join(root, "launch.ps1"));
+      const native = NodePath.join(root, "native");
+      const previousName = "win-unpacked-previous-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+      const previous = NodePath.join(native, previousName);
+      NodeFS.mkdirSync(previous, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(previous, "T3 Code (Nightly).exe"), "previous");
+      NodeFS.writeFileSync(
+        NodePath.join(native, ".local-fork-activation-pending"),
+        `${previousName}\n`,
+      );
+      const result = NodeChildProcess.spawnSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-File", NodePath.join(root, "launch.ps1"), "-ApplyOnly"],
+        { encoding: "utf8" },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+      ).toBe("previous");
+      expect(NodeFS.existsSync(NodePath.join(native, ".local-fork-activation-pending"))).toBe(
+        false,
+      );
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

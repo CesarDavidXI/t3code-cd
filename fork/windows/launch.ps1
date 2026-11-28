@@ -5,6 +5,7 @@ try {
 $native = Join-Path $PSScriptRoot 'native'
 $forkBuild = Join-Path $native 'win-unpacked'
 $forkExe = Join-Path $forkBuild 'T3 Code (Nightly).exe'
+$activationMarker = Join-Path $native '.local-fork-activation-pending'
 $legacyBuild = Join-Path $native 'win-unpacked-quota-fix'
 $readyFile = '.local-fork-ready'
 $t3Profile = Join-Path $env:USERPROFILE '.t3'
@@ -13,6 +14,28 @@ $officialDir = Join-Path $env:LOCALAPPDATA 'Programs\t3code'
 $processes = @(Get-Process -Name 'T3 Code (Nightly)','T3 Code' -ErrorAction SilentlyContinue)
 $officialRunning = [bool]($processes | Where-Object { $_.Path -like "$officialDir\*" })
 $forkRunning = [bool]($processes | Where-Object { $_.Path -like "$forkBuild\*" })
+if (Test-Path -LiteralPath $activationMarker -PathType Leaf) {
+  if (Test-Path -LiteralPath $forkExe -PathType Leaf) {
+    Remove-Item -LiteralPath $activationMarker
+  } else {
+    if (Test-Path -LiteralPath $forkBuild) {
+      throw "Activation recovery found an incomplete current build: $forkBuild"
+    }
+    if ($processes | Where-Object { $_.Path -like ($native + '\win-unpacked-previous-*\*') }) {
+      throw 'Quit the running previous fork build before recovering the interrupted activation.'
+    }
+    $previousName = [System.IO.File]::ReadAllText($activationMarker).Trim()
+    if ($previousName -notmatch '^win-unpacked-previous-[a-f0-9]{32}$') {
+      throw 'Activation recovery marker is invalid; preserve the build directories and resolve it manually.'
+    }
+    $previousBuild = Join-Path $native $previousName
+    if (-not (Test-Path -LiteralPath (Join-Path $previousBuild 'T3 Code (Nightly).exe') -PathType Leaf)) {
+      throw "Activation recovery cannot find the previous executable: $previousBuild"
+    }
+    Move-Item -LiteralPath $previousBuild -Destination $forkBuild
+    Remove-Item -LiteralPath $activationMarker
+  }
+}
 $candidates = @(Get-ChildItem -LiteralPath $native -Directory | Where-Object {
   $_.Name -match '^win-unpacked-update-[a-f0-9]{12}$' -and
     (Test-Path -LiteralPath (Join-Path $_.FullName $readyFile) -PathType Leaf)
@@ -52,13 +75,22 @@ if ($pending) {
     throw "Existing fork executable is missing: $forkExe"
   }
   $previous = Join-Path $native ("win-unpacked-previous-" + [guid]::NewGuid().ToString('N'))
+  [System.IO.File]::WriteAllText(
+    $activationMarker,
+    [System.IO.Path]::GetFileName($previous),
+    [System.Text.UTF8Encoding]::new($false)
+  )
   Move-Item -LiteralPath $forkBuild -Destination $previous
   try {
     Move-Item -LiteralPath $pending -Destination $forkBuild
   } catch {
-    Move-Item -LiteralPath $previous -Destination $forkBuild
+    if (-not (Test-Path -LiteralPath $forkBuild) -and (Test-Path -LiteralPath $previous)) {
+      Move-Item -LiteralPath $previous -Destination $forkBuild
+      Remove-Item -LiteralPath $activationMarker
+    }
     throw
   }
+  Remove-Item -LiteralPath $activationMarker
 }
 if ($ApplyOnly) { exit }
 if (-not (Test-Path -LiteralPath $forkExe -PathType Leaf)) {

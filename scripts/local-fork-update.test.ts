@@ -40,12 +40,12 @@ describe("local fork updater", () => {
   it("recovers every public Connect field from the packaged static config", () => {
     expect(
       parseBundledPublicConfig(
-        'const unrelated={clerkJwtTemplate:D("ignored")};function k(){return{clerkPublishableKey:D("pk_test_demo"),clerkJwtTemplate:D("t3-relay"),relayUrl:c("https://relay.example"),relayTracing:{tracesUrl:D("https://client.example"),tracesDataset:D("client"),tracesToken:D("client-token")}}}',
+        'const unrelated={clerkJwtTemplate:D("ignored")};function k(){return{clerkPublishableKey:D("pk_test_demo"),clerkJwtTemplate:D("t3-relay"),clerkCliOAuthClientId:D("oauthapp_123"),relayUrl:c("https://relay.example"),relayTracing:{tracesUrl:D("https://client.example"),tracesDataset:D("client"),tracesToken:D("client-token")}}}',
       ),
     ).toEqual({
       clerkPublishableKey: "pk_test_demo",
       clerkJwtTemplate: "t3-relay",
-      clerkCliOAuthClientId: undefined,
+      clerkCliOAuthClientId: "oauthapp_123",
       relayUrl: "https://relay.example",
       mobileOtlpTracesUrl: undefined,
       mobileOtlpTracesDataset: undefined,
@@ -54,6 +54,14 @@ describe("local fork updater", () => {
       relayClientOtlpTracesDataset: "client",
       relayClientOtlpTracesToken: "client-token",
     });
+  });
+
+  it("recovers the CLI OAuth client ID from legacy bundles", () => {
+    expect(
+      parseBundledPublicConfig(
+        'function V0(){return io(`oauthapp_123`)}function W0(e){let n=V0();return Go({authorizationEndpoint:`${eo(t)}/oauth/authorize`,clientId:n})}function k(){return{clerkPublishableKey:D("pk_test_demo"),clerkJwtTemplate:D("t3-relay"),relayUrl:c("https://relay.example"),relayTracing:{tracesUrl:D("https://client.example"),tracesDataset:D("client"),tracesToken:D("client-token")}}}',
+      ).clerkCliOAuthClientId,
+    ).toBe("oauthapp_123");
   });
 
   it("fails closed when the packaged config cannot be parsed completely", () => {
