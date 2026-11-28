@@ -31,6 +31,12 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
+import {
+  poolSnapshotsToQuotaAccounts,
+  quotaSnapshotDir,
+  readPoolSnapshots,
+  type ReadPoolSnapshot,
+} from "@t3tools/provider-core/server/quotaSnapshot";
 import * as Settings from "../serverSettings.ts";
 import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
@@ -125,6 +131,25 @@ function missingManagementKey(config: UsageLimitSourceConfig): string {
   return typeof config.managementKey === "string"
     ? "No management key configured."
     : "Could not read the management key from its secret provider.";
+}
+
+const SHARED_QUOTA_SOURCE_ID = "shared-quota" as UsageLimitSourceId;
+
+/** The devspace quota snapshots other tools wrote; T3's own readings (source `t3code:*`) are shown natively. */
+export function sharedQuotaSource(
+  pools: ReadonlyArray<ReadPoolSnapshot>,
+  checkedAt: string,
+): UsageLimitSourceSnapshot | undefined {
+  const others = pools.filter((pool) => !pool.source.startsWith("t3code:"));
+  if (others.length === 0) return undefined;
+  return {
+    id: SHARED_QUOTA_SOURCE_ID,
+    kind: "http",
+    label: "Shared quota",
+    checkedAt,
+    accounts: [],
+    quotaAccounts: poolSnapshotsToQuotaAccounts(others),
+  };
 }
 
 /** @public */
@@ -233,7 +258,17 @@ export const make = Effect.gen(function* () {
       ([id, config]) => readSource(id as UsageLimitSourceId, config),
       { concurrency: "unbounded" },
     );
-    yield* publish(keepLastGoodReadings(yield* Ref.get(stateRef), snapshots));
+    const shared = yield* Effect.tryPromise({
+      try: () => readPoolSnapshots(quotaSnapshotDir()),
+      catch: () => "unreadable" as const,
+    }).pipe(Effect.orElseSucceed((): ReadonlyArray<ReadPoolSnapshot> => []));
+    const sharedSource = sharedQuotaSource(shared, DateTime.formatIso(yield* DateTime.now));
+    yield* publish(
+      keepLastGoodReadings(yield* Ref.get(stateRef), [
+        ...snapshots,
+        ...(sharedSource ? [sharedSource] : []),
+      ]),
+    );
   }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));
 
   // Shares the refresh lock so a stale in-flight read cannot overwrite a redemption.

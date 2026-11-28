@@ -24,6 +24,31 @@ import * as UsageLimitSources from "./UsageLimitSources.ts";
 
 const encodeConfigEvent = Schema.encodeSync(ServerConfigStreamEvent);
 
+it("shows other tools' shared pools as a quota source and leaves T3's own readings out", () => {
+  const pool = (name: string, source: string, stale: boolean) => ({
+    version: 1 as const,
+    pool: name,
+    source,
+    readAt: "2026-11-28T12:00:00.000Z",
+    windows: [{ id: "weekly", label: "weekly", window: "weekly" as const, remaining: 40 }],
+    ageMs: 0,
+    stale,
+  });
+  const source = UsageLimitSources.sharedQuotaSource(
+    [pool("codex", "quota.mjs", true), pool("copilot", "t3code:copilot-sdk", false)],
+    "2026-11-28T12:00:00.000Z",
+  );
+  expect(source).toMatchObject({ id: "shared-quota", kind: "http", accounts: [] });
+  expect(source?.quotaAccounts).toEqual([
+    {
+      id: "codex",
+      label: "codex (stale)",
+      windows: [{ id: "weekly", kind: "weekly", label: "weekly", usedPercent: 60 }],
+    },
+  ]);
+  expect(UsageLimitSources.sharedQuotaSource([], "2026-11-28T12:00:00.000Z")).toBeUndefined();
+});
+
 it.effect("keeps malformed source URLs encodable for config subscribers", () =>
   Effect.gen(function* () {
     const sources = yield* UsageLimitSources.make;

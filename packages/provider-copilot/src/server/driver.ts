@@ -19,6 +19,7 @@ import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
+import { publishUsageLimits } from "@t3tools/provider-core/server/quotaSnapshot";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { CopilotSettings } from "../settings.ts";
 import { COPILOT_PROVIDER, makeCopilotAdapterV2, mapCopilotModels } from "./adapter.ts";
@@ -188,9 +189,11 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
     const resolveMaintenance = () => Effect.succeed(maintenance);
     const checkUsageLimits = Effect.gen(function* () {
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
-      return yield* Effect.promise(() =>
+      const limits = yield* Effect.promise(() =>
         probeCopilotQuota(checkedAt, () => client.rpc.account.getQuota({})),
       );
+      yield* Effect.promise(() => publishUsageLimits("copilot", "t3code:copilot-sdk", limits));
+      return limits;
     });
     const checkedSnapshot = Effect.gen(function* () {
       if (!effectiveConfig.enabled) {

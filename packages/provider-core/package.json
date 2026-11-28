@@ -190,6 +190,10 @@
     "./server/usageLimits": {
       "types": "./src/server/usageLimits.ts",
       "import": "./src/server/usageLimits.ts"
+    },
+    "./server/quotaSnapshot": {
+      "types": "./src/server/quotaSnapshot.ts",
+      "import": "./src/server/quotaSnapshot.ts"
     }
   },
   "scripts": {
