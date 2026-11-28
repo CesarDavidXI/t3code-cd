@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Logger from "effect/Logger";
@@ -78,6 +79,11 @@ const buildCmd = Command.make(
       const fs = yield* FileSystem.FileSystem;
       const repoRoot = yield* RepoRoot;
       const serverDir = path.join(repoRoot, "apps/server");
+      const artifactBuildRoot = yield* Config.String("T3CODE_DESKTOP_ARTIFACT_BUILD_ROOT").pipe(
+        Config.option,
+      );
+      const outputRoot = Option.getOrUndefined(artifactBuildRoot)?.trim() || repoRoot;
+      const serverOutputDir = path.join(outputRoot, "apps/server");
 
       yield* Effect.log("[cli] Running tsdown...");
       yield* runCommand(
@@ -89,12 +95,12 @@ const buildCmd = Command.make(
         }),
       );
 
-      const webDist = path.join(repoRoot, "apps/web/dist");
-      const clientTarget = path.join(serverDir, "dist/client");
+      const webDist = path.join(outputRoot, "apps/web/dist");
+      const clientTarget = path.join(serverOutputDir, "dist/client");
 
       if (yield* fs.exists(webDist)) {
         yield* fs.copy(webDist, clientTarget);
-        yield* applyDevelopmentIconOverrides(repoRoot, serverDir);
+        yield* applyDevelopmentIconOverrides(repoRoot, serverOutputDir);
         yield* Effect.log("[cli] Bundled web app into dist/client");
       } else {
         yield* Effect.logWarning("[cli] Web dist not found. Skipping client bundle.");

@@ -1,13 +1,22 @@
 import "vite-plus/test/config";
 import * as NodeOS from "node:os";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- Vite config needs paths before Effect starts.
+import * as NodePath from "node:path";
 
 import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
 
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
+import { resolveDesktopBuildOutput } from "../../scripts/lib/desktop-build-output.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
 const repoEnv = loadRepoEnv();
+const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
+const artifactBuildRoot = process.env.T3CODE_DESKTOP_ARTIFACT_BUILD_ROOT?.trim();
+// Stay package-relative by default so pack runs honor their cwd.
+const desktopBuildOutput = artifactBuildRoot
+  ? resolveDesktopBuildOutput(repoRoot, "apps/desktop/dist-electron", artifactBuildRoot)
+  : "dist-electron";
 const domTests = ["src/preview/PickPreload.test.ts"];
 
 // Install only bundle externals; the server bundle already carries its dependency tree.
@@ -90,7 +99,7 @@ export default defineConfig({
   pack: [
     {
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
@@ -107,7 +116,7 @@ export default defineConfig({
     },
     {
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
@@ -129,7 +138,7 @@ export default defineConfig({
     {
       // boot.cjs requires the other two at runtime, so all three stay separate files.
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
@@ -141,7 +150,7 @@ export default defineConfig({
     },
     {
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
@@ -154,7 +163,7 @@ export default defineConfig({
     },
     {
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
@@ -166,7 +175,7 @@ export default defineConfig({
     },
     {
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
@@ -175,7 +184,7 @@ export default defineConfig({
     {
       // Sandboxed preloads must be self-contained, without shared runtime chunks.
       format: "cjs",
-      outDir: "dist-electron",
+      outDir: desktopBuildOutput,
       dts: false,
       sourcemap: true,
       outExtensions: () => ({ js: ".cjs" }),
