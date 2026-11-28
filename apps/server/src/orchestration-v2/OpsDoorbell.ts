@@ -74,7 +74,15 @@ export const layer = Layer.effect(
       });
       const result = yield* runner.run({
         command: "gh",
-        args: ["pr", "comment", String(current.opsDoorbellPullRequest), "--body", body],
+        args: [
+          "pr",
+          "comment",
+          String(current.opsDoorbellPullRequest),
+          "--repo",
+          "CesarDavidXI/manager",
+          "--body",
+          body,
+        ],
         timeout: GH_TIMEOUT,
       });
       if (result.code !== 0) {
