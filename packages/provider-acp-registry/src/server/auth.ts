@@ -20,11 +20,14 @@ import type * as AcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import { normalizeAcpRegistryAuthMethods, normalizeAcpRegistryWebUrl } from "./probe.ts";
 import * as AcpRegistrySupport from "./AcpRegistrySupport.ts";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { isCopilotAcpAgent, isLegacyCopilotLogin } from "./copilotAcp.ts";
+import { copilotAuthLauncher } from "./copilotAuth.ts";
 
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
@@ -160,7 +163,10 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
             failure("methods", "Could not discover this agent's sign-in methods.", cause),
           ),
         );
-      const advertised = normalizeAcpRegistryAuthMethods(initialized.authMethods)
+      const advertised = normalizeAcpRegistryAuthMethods(initialized.authMethods, {
+        ...resolved.spawn,
+        copilot: isCopilotAcpAgent(options.settings),
+      })
         .filter(
           (method) => method.id.length <= 128 && (method.type !== "terminal" || Option.isSome(pty)),
         )
@@ -198,7 +204,7 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
     : discoverMethods;
 
   const runTerminal = Effect.fnUntraced(function* (
-    resolved: AcpRegistrySupport.ResolvedAcpRegistryAgent,
+    spawn: AcpRegistrySupport.ResolvedAcpRegistryAgent["spawn"],
     method: Extract<AcpSchema.AuthMethod, { readonly type: "terminal" }>,
     context: ProviderAuthFlow.ProviderAuthFlowContext,
   ) {
@@ -211,12 +217,12 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
     const output = yield* Queue.sliding<string>(64);
     const process = yield* pty.value
       .spawn({
-        shell: resolved.spawn.command,
-        args: [...resolved.spawn.args, ...(method.args ?? [])],
+        shell: spawn.command,
+        args: [...spawn.args, ...(method.args ?? [])],
         cwd: options.cwd,
         cols: 80,
         rows: 24,
-        env: { ...options.environment, ...resolved.spawn.env, ...method.env },
+        env: { ...options.environment, ...spawn.env, ...method.env },
       })
       .pipe(
         Effect.mapError((cause) =>
@@ -330,9 +336,21 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
         const method = initialized.authMethods?.find((method) => method.id === methodId);
         if (!method)
           return yield* failure("start", "The agent no longer advertises this sign-in method.");
-        if (method.type === "terminal") {
+        const copilotLogin = isCopilotAcpAgent(options.settings) && isLegacyCopilotLogin(method);
+        const terminalMethod = copilotLogin
+          ? { id: method.id, name: method.name, type: "terminal" as const, args: ["login"] }
+          : method.type === "terminal"
+            ? method
+            : undefined;
+        if (terminalMethod) {
           yield* Scope.close(runtimeScope, Exit.void);
-          yield* runTerminal(resolved, method, context).pipe(Effect.scoped);
+          yield* runTerminal(
+            copilotLogin
+              ? copilotAuthLauncher(resolved.spawn, yield* HostProcess.Platform)
+              : resolved.spawn,
+            terminalMethod,
+            context,
+          ).pipe(Effect.scoped);
           // Terminal login is a separate invocation. Reconnect after it exits so
           // the ACP process reads the credentials its login command persisted.
           const verifiedRuntime = yield* makeRuntime(resolved.spawn);

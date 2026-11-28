@@ -300,6 +300,7 @@ function baseSnapshot(
     version: input.version,
     status: input.settings.enabled ? input.status : "disabled",
     auth: { ...input.auth, canLogout: input.auth.canLogout ?? false },
+    ...(input.probe?.usageLimits ? { usageLimits: input.probe.usageLimits } : {}),
     checkedAt: input.checkedAt,
     setup: {
       canInstall: false,
@@ -482,6 +483,7 @@ export function buildCheckedAcpRegistrySnapshot(
       ? {
           // Discovery sessions and an empty auth-method list do not prove sign-in.
           status: "unknown",
+          ...input.probe.auth,
           canLogout: input.probe.probe.sessionManagement.canLogout,
         }
       : input.probeError?.reason === "authentication_failed"

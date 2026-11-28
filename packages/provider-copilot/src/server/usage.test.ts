@@ -30,7 +30,7 @@ describe("Copilot usage", () => {
         {
           id: "premium_interactions",
           kind: "monthly",
-          label: "Premium requests",
+          label: "Included Copilot quota",
           usedPercent: 25,
           resetsAt: "2026-12-01T00:00:00.000Z",
         },

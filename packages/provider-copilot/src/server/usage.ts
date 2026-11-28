@@ -18,7 +18,7 @@ const externalUsage = {
   url: "https://github.com/settings/copilot",
 };
 const quotaLabels = {
-  premium_interactions: "Premium requests",
+  premium_interactions: "Included Copilot quota",
   chat: "Chat requests",
   completions: "Completions",
 };

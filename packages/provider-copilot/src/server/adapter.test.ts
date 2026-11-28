@@ -364,7 +364,12 @@ describe("Copilot provider adapter", () => {
 
   it("uses the authenticated SDK catalog and preserves only Copilot-attributed models", async () => {
     const result = await probeCopilotCatalog({
-      getAuthStatus: async () => ({ isAuthenticated: true, authType: "gh-cli" }),
+      getAuthStatus: async () => ({
+        isAuthenticated: true,
+        authType: "gh-cli",
+        login: "octocat",
+        host: "https://github.com",
+      }),
       listModels: async () => [
         {
           id: "copilot-model",
@@ -377,7 +382,7 @@ describe("Copilot provider adapter", () => {
 
     expect(result).toMatchObject({
       status: "ready",
-      auth: { status: "authenticated", type: "gh-cli" },
+      auth: { status: "authenticated", type: "gh-cli", account: "octocat (github.com)" },
       models: [{ slug: "copilot-model", name: "Copilot Model" }],
     });
   });

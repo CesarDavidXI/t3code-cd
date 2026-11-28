@@ -3,6 +3,7 @@ import type {
   ServerProvider,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
+  TurnTokenUsage,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -45,6 +46,7 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly latestTurnUsage?: TurnTokenUsage | null;
 }
 
 type UsageTone = "error" | "warning" | null;
@@ -61,13 +63,19 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
+  latestTurnUsage,
 }: Omit<ThreadDetailsUsageInput, "contextWindow">) {
   const gt = useGT();
+  const locale = useLocale();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
-  if (!resolved && quotas.length === 0) return null;
+  const turnUsage =
+    latestTurnUsage?.models?.length || latestTurnUsage?.aiCredits ? latestTurnUsage : null;
+  if (!resolved && quotas.length === 0 && !turnUsage) return null;
+  const counts = new Intl.NumberFormat(locale);
+  const credits = new Intl.NumberFormat(locale, { maximumFractionDigits: 9 });
 
   return (
     <ThreadDetailsSection
@@ -86,6 +94,38 @@ export function ThreadDetailsUsage({
           <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
         ))}
       </div>
+      {turnUsage && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-2 py-1.5 text-xs">
+          <dt className="col-span-2 font-medium">{gt("Latest turn")}</dt>
+          {turnUsage.models && (
+            <>
+              <dt className="text-muted-foreground">{gt("Model used")}</dt>
+              <dd className="break-words text-right">{turnUsage.models.join(", ")}</dd>
+            </>
+          )}
+          {turnUsage.aiCredits && (
+            <>
+              <dt className="text-muted-foreground">{gt("AI credits")}</dt>
+              <dd className="text-right tabular-nums">
+                {credits.format(turnUsage.aiCredits.nanoCredits / 1e9)}
+                {turnUsage.aiCredits.status === "partial" && <> {gt("(partial)")}</>}
+              </dd>
+            </>
+          )}
+          {turnUsage.inputTokens !== undefined && (
+            <>
+              <dt className="text-muted-foreground">{gt("Input tokens")}</dt>
+              <dd className="text-right tabular-nums">{counts.format(turnUsage.inputTokens)}</dd>
+            </>
+          )}
+          {turnUsage.outputTokens !== undefined && (
+            <>
+              <dt className="text-muted-foreground">{gt("Output tokens")}</dt>
+              <dd className="text-right tabular-nums">{counts.format(turnUsage.outputTokens)}</dd>
+            </>
+          )}
+        </dl>
+      )}
     </ThreadDetailsSection>
   );
 }

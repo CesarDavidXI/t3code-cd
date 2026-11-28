@@ -26,6 +26,8 @@ import * as Stream from "effect/Stream";
 
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpRegistrySupport from "./AcpRegistrySupport.ts";
+import { copilotAuthLauncher } from "./copilotAuth.ts";
+import { readCopilotAssistantUsage } from "./copilotAcp.ts";
 import {
   AcpRegistryDriver,
   applyAcpRegistryAvailableCommands,
@@ -39,6 +41,7 @@ import {
 import {
   acpRegistryAdvertisesModelCatalog,
   acpRegistryProbeResult,
+  normalizeAcpRegistryAuthMethods,
   normalizeAcpRegistryLiveConfiguration,
 } from "./probe.ts";
 
@@ -107,7 +110,90 @@ function providerWithModels(
   });
 }
 
+describe("Copilot assistant usage", () => {
+  it("records the routed model and exact credit units for Auto", () => {
+    expect(
+      readCopilotAssistantUsage({
+        model: "auto",
+        responseModel: "mai-code-2-flash",
+        inputTokens: 15,
+        outputTokens: 3,
+        cacheReadTokens: 0,
+        aiCreditsStatus: "complete",
+        copilotUsage: { totalNanoAiu: 13904100 },
+      }),
+    ).toEqual({
+      model: "mai-code-2-flash",
+      tokens: { totalTokens: 18, inputTokens: 15, outputTokens: 3, cachedReadTokens: 0 },
+      credits: { nanoCredits: 13904100, status: "complete" },
+    });
+    expect(readCopilotAssistantUsage({ cost: 1 })).toEqual({});
+  });
+});
+
+describe("Copilot authentication launcher", () => {
+  it("uses the supplied platform when resolving a cmd launcher", () => {
+    const spawn = { command: "C:\\tools\\copilot.cmd", args: ["--acp"], env: {} };
+    expect(copilotAuthLauncher(spawn, "linux")).toMatchObject({
+      command: spawn.command,
+      args: [],
+    });
+    expect(copilotAuthLauncher(spawn, "win32")).toMatchObject({
+      command: process.env.ComSpec ?? "cmd.exe",
+      env: { T3_COPILOT_AUTH_LAUNCHER: `"${spawn.command}"` },
+    });
+  });
+});
+
 describe("acpRegistrySnapshotReadiness", () => {
+  it("offers ACP terminal login and reports the verified Copilot account", () => {
+    const authMethods = [
+      {
+        id: "copilot-login",
+        name: "Log in with Copilot CLI",
+        _meta: { "terminal-auth": { command: "untrusted", args: ["login"] } },
+      },
+    ];
+    const probe = acpRegistryProbeResult(
+      identity.instanceId,
+      {
+        sessionId: "test-session",
+        initializeResult: { protocolVersion: 1, authMethods },
+        sessionSetupResult: {},
+        modelConfigId: undefined,
+      },
+      null,
+      { copilot: true, command: "/usr/bin/copilot", args: ["--acp"] },
+    );
+    expect(probe.authMethods).toMatchObject([
+      { id: "copilot-login", type: "terminal", command: "/usr/bin/copilot login" },
+    ]);
+    expect(normalizeAcpRegistryAuthMethods(authMethods)[0]?.type).toBe("agent");
+    const snapshot = buildCheckedAcpRegistrySnapshot({
+      ...identity,
+      settings: decodeSettings({ agentId: "github-copilot-cli" }),
+      checkedAt: "2026-08-13T10:00:00.000Z",
+      inspection: {
+        status: "ready",
+        agentId: "github-copilot-cli",
+        version: "1.0.117",
+        distribution: "npx",
+      },
+      probe: {
+        probe,
+        auth: { status: "authenticated", account: "octocat (github.com)", type: "gh-cli" },
+        slashCommands: [],
+        skills: [],
+      },
+    });
+    expect(snapshot.auth).toMatchObject({
+      status: "authenticated",
+      account: "octocat (github.com)",
+      canLogout: false,
+    });
+    expect(snapshot.setup?.canAuthenticate).toBe(true);
+  });
+
   it("keeps the custom model display name and options saved by the Settings editor", () => {
     const fastMode = { id: "fast", label: "Fast mode", type: "boolean" } as const;
     const snapshot = buildCheckedAcpRegistrySnapshot({

@@ -28,6 +28,8 @@ type CopilotCatalogClient = {
   readonly getAuthStatus: () => Promise<{
     readonly isAuthenticated: boolean;
     readonly authType?: string | undefined;
+    readonly login?: string | undefined;
+    readonly host?: string | undefined;
   }>;
   readonly listModels: () => Promise<ReadonlyArray<Pick<Model, "id" | "name" | "provider">>>;
 };
@@ -73,16 +75,24 @@ export const probeCopilotCatalog = async (
     };
   }
 
+  const login = authStatus.login?.trim();
+  const host = authStatus.host;
+  const hostname = host && URL.canParse(host) ? new URL(host).hostname : undefined;
+  const auth: ServerProviderAuth = {
+    status: "authenticated",
+    type: authStatus.authType ?? "gh-cli",
+    ...(login ? { account: hostname ? `${login} (${hostname})` : login } : {}),
+  };
   try {
     return {
       status: "ready",
-      auth: { status: "authenticated", type: authStatus.authType ?? "gh-cli" },
+      auth,
       models: mapCopilotModels(await client.listModels()),
     };
   } catch (error) {
     return {
       status: "error",
-      auth: { status: "authenticated", type: authStatus.authType ?? "gh-cli" },
+      auth,
       models: [],
       message: `Copilot model catalog could not be loaded: ${errorMessage(error)}`,
     };

@@ -325,6 +325,13 @@ export interface AcpAdapterV2ExtensionContext {
     readonly sessionId: string;
     readonly state: "running" | "idle";
   }) => Effect.Effect<void>;
+  readonly reportTurnUsage: (notice: {
+    readonly sessionId: string;
+    readonly eventId?: string;
+    readonly model?: string;
+    readonly tokens?: EffectAcpSchema.Usage;
+    readonly credits?: NonNullable<TurnTokenUsage["aiCredits"]>;
+  }) => Effect.Effect<void>;
   readonly requestUserInput: (
     input: AcpAdapterV2UserInputRequest,
     requestContext: EffectAcpProtocol.AcpRequestContext,
@@ -1914,6 +1921,10 @@ interface ActiveAcpTurn {
   /** Completed when an update after dispatch matches `cancelAfterPromptStarts.isStart`. */
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
+  readonly nativeUsage: Map<
+    string | symbol,
+    Parameters<AcpAdapterV2ExtensionContext["reportTurnUsage"]>[0]
+  >;
   backgroundFinalizeGeneration: number;
   /** `replyEndsWithUsageUpdate`: output arrived and its closing `usage_update` has not. */
   replyOpen: boolean;
@@ -8648,6 +8659,22 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     }
                   }),
                 ).pipe(Effect.asVoid),
+              reportTurnUsage: (notice) =>
+                runRuntimeCallbackAtGeneration(
+                  handlerGeneration,
+                  Effect.gen(function* () {
+                    if (yield* Ref.get(stoppedRunQuarantine)) return;
+                    const context = yield* Ref.get(activeTurn);
+                    if (
+                      context === null ||
+                      context.finalized ||
+                      context.interrupted ||
+                      context.nativeThreadId !== notice.sessionId
+                    )
+                      return;
+                    context.nativeUsage.set(notice.eventId ?? Symbol(), notice);
+                  }),
+                ).pipe(Effect.asVoid),
               applyBackgroundTaskMutation: (incoming) =>
                 runRuntimeCallbackAtGeneration(
                   handlerGeneration,
@@ -9441,32 +9468,62 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           context: ActiveAcpTurn,
           status: OrchestrationV2ProviderTurn["status"],
           completedAt: DateTime.Utc | null,
-        ): OrchestrationV2ProviderTurn => ({
-          id: context.providerTurnId,
-          providerThreadId: context.input.providerThread.id,
-          nodeId: context.input.rootNodeId,
-          runAttemptId: context.input.attemptId,
-          nativeTurnRef:
-            context.nativePromptId === undefined
-              ? { driver, nativeId: context.nativeTurnId, strength: "weak" }
-              : { driver, nativeId: context.nativePromptId, strength: "strong" },
-          ordinal: context.input.providerTurnOrdinal,
-          status,
-          startedAt: context.startedAt,
-          completedAt,
-          ...(status === "running" || status === "pending"
-            ? {}
-            : {
-                // The prompt tap only captures usage for flavors that declared
-                // per-turn counters, so undeclared agents stay unavailable here.
-                turnTokenUsage: acpPerTurnPromptUsage(
-                  context.promptUsage,
-                  context.subagents.size > 0,
-                  status,
-                  flavor.geminiPromptUsage,
-                ),
-              }),
-        });
+        ): OrchestrationV2ProviderTurn => {
+          const models = new Set<string>();
+          let nativeTokens: EffectAcpSchema.Usage | undefined;
+          let nanoCredits: number | undefined;
+          let creditsComplete = status === "completed";
+          let tokensComplete = true;
+          for (const usage of context.nativeUsage.values()) {
+            if (usage.model !== undefined) models.add(usage.model);
+            nativeTokens = addAcpUsage(nativeTokens, usage.tokens);
+            if (usage.tokens === undefined) tokensComplete = false;
+            if (usage.credits !== undefined) {
+              nanoCredits = (nanoCredits ?? 0) + usage.credits.nanoCredits;
+            }
+            if (usage.credits?.status !== "complete") creditsComplete = false;
+          }
+          return {
+            id: context.providerTurnId,
+            providerThreadId: context.input.providerThread.id,
+            nodeId: context.input.rootNodeId,
+            runAttemptId: context.input.attemptId,
+            nativeTurnRef:
+              context.nativePromptId === undefined
+                ? { driver, nativeId: context.nativeTurnId, strength: "weak" }
+                : { driver, nativeId: context.nativePromptId, strength: "strong" },
+            ordinal: context.input.providerTurnOrdinal,
+            status,
+            startedAt: context.startedAt,
+            completedAt,
+            ...(models.size === 1 ? { model: [...models][0]! } : {}),
+            ...(status === "running" || status === "pending"
+              ? {}
+              : {
+                  // The prompt tap only captures usage for flavors that declared
+                  // per-turn counters, so undeclared agents stay unavailable here.
+                  turnTokenUsage: {
+                    ...acpPerTurnPromptUsage(
+                      context.promptUsage ?? nativeTokens,
+                      context.subagents.size > 0,
+                      context.promptUsage === undefined && !tokensComplete && status === "completed"
+                        ? "interrupted"
+                        : status,
+                      flavor.geminiPromptUsage,
+                    ),
+                    ...(models.size === 0 ? {} : { models: [...models] }),
+                    ...(nanoCredits !== undefined && Number.isSafeInteger(nanoCredits)
+                      ? {
+                          aiCredits: {
+                            nanoCredits,
+                            status: creditsComplete ? "complete" : "partial",
+                          },
+                        }
+                      : {}),
+                  },
+                }),
+          };
+        };
 
         const terminalizeOpenRunOwnedItems = Effect.fnUntraced(function* (
           context: ActiveAcpTurn,
@@ -10690,6 +10747,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               promptSentAt: null,
               promptStarted,
               promptUsage: undefined,
+              nativeUsage: new Map(),
               backgroundFinalizeGeneration: 0,
               replyOpen: false,
               nativePromptId: undefined,

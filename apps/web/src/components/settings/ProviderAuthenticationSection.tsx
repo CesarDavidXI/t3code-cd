@@ -31,6 +31,23 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ProviderAuthTerminal = lazy(() => import("./ProviderAuthTerminal"));
 
+export function ProviderAccountIdentity({ account }: { readonly account: string }) {
+  const gt = useGT();
+  return (
+    <T>
+      Signed in as{" "}
+      <RedactedSensitiveText
+        key={account}
+        value={account}
+        ariaLabel={gt("Toggle account visibility")}
+        revealTooltip={gt("Click to reveal account")}
+        hideTooltip={gt("Click to hide account")}
+        className="max-w-full truncate"
+      />
+    </T>
+  );
+}
+
 export function ProviderAuthenticationSection({
   environmentId,
   environmentLabel,
@@ -103,6 +120,8 @@ export function ProviderAuthenticationSection({
             ? gt("Connect on {environment} to load models.", { environment: environmentLabel })
             : gt("Sign in on {environment}.", { environment: environmentLabel });
   const statusMessage = auth?.phase === "failed" ? auth.message : null;
+  const account = provider.auth.account ?? provider.auth.email;
+  const environmentAccount = provider.auth.account !== undefined && provider.auth.type === "env";
   const disabled = readOnly || pending || query.error !== null || isDiscovering;
   const draftId = `${auth?.flowId ?? ""}:${interaction?.id ?? ""}`;
   const values = draft.id === draftId ? draft.values : {};
@@ -178,19 +197,14 @@ export function ProviderAuthenticationSection({
     <SettingsRow
       title={gt("Account")}
       description={
-        signedIn && !active && provider.auth.email?.trim() ? (
+        signedIn && !active && account?.trim() ? (
           <span>
-            <T>
-              Signed in as{" "}
-              <RedactedSensitiveText
-                key={provider.auth.email}
-                value={provider.auth.email}
-                ariaLabel={gt("Toggle account email visibility")}
-                revealTooltip={gt("Click to reveal email")}
-                hideTooltip={gt("Click to hide email")}
-                className="max-w-full truncate"
-              />
-            </T>
+            <ProviderAccountIdentity account={account} />
+            {environmentAccount ? (
+              <span className="block">
+                <T>Change the provider’s environment token to use a different account.</T>
+              </span>
+            ) : null}
           </span>
         ) : (
           <span role="status">{accountDescription}</span>
@@ -301,7 +315,10 @@ export function ProviderAuthenticationSection({
               >
                 <T>Cancel</T>
               </Button>
-            ) : !active && !needsExternalSetup && provider.setup?.canAuthenticate !== false ? (
+            ) : !active &&
+              !needsExternalSetup &&
+              !environmentAccount &&
+              provider.setup?.canAuthenticate !== false ? (
               <Button
                 size="sm"
                 variant="outline"
