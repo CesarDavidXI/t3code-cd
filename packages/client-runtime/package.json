@@ -663,6 +663,10 @@
       "types": "./src/providerClients.ts",
       "default": "./src/providerClients.ts"
     },
+    "./provider-status-copy": {
+      "types": "./src/providerStatusCopy.ts",
+      "default": "./src/providerStatusCopy.ts"
+    },
     "./provider-instance-ids": {
       "types": "./src/providerInstanceIds.ts",
       "default": "./src/providerInstanceIds.ts"

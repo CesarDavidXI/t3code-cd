@@ -48,6 +48,23 @@ describe("getProviderSummary", () => {
       detail: "Run codex login.",
     });
   });
+
+  it("shows host-side Copilot CLI guidance instead of the server-authored auth message", () => {
+    expect(
+      getProviderSummary({
+        ...provider,
+        driver: ProviderDriverKind.make("copilot"),
+        status: "error",
+        auth: { status: "unauthenticated", type: "gh-cli" },
+        message:
+          "Sign in to GitHub Copilot on the T3 hosting environment with the Copilot CLI, then refresh provider status.",
+      }),
+    ).toEqual({
+      headline: "Not authenticated · gh-cli",
+      detail:
+        "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
+    });
+  });
 });
 
 describe("Antigravity with unchecked sign-in", () => {

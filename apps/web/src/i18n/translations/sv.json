@@ -13055,5 +13055,6 @@
   "5807c08e225c6b3d": "Ladda ned",
   "0d50b5bfe7151ece": "Det gick inte att ladda ned filen",
   "eb1fd384ad5919dd": "Intern anteckning",
-  "b45f0b467e9406d0": "Svara kunden"
+  "b45f0b467e9406d0": "Svara kunden",
+  "fbc190a530291f79": "Logga in i GitHub Copilot CLI i T3-värdmiljön och uppdatera sedan leverantörsstatusen. VS Code-inloggningen är separat och återanvänds inte."
 }

@@ -5725,5 +5725,6 @@
   "46d614fa7b4bf1e5": "Arbetsflödeskörningar",
   "f6cf1627f4acc5ef": "Kommentarens synlighet",
   "eb1fd384ad5919dd": "Intern anteckning",
-  "b45f0b467e9406d0": "Svara kunden"
+  "b45f0b467e9406d0": "Svara kunden",
+  "fbc190a530291f79": "Logga in i GitHub Copilot CLI i T3-värdmiljön och uppdatera sedan leverantörsstatusen. VS Code-inloggningen är separat och återanvänds inte."
 }

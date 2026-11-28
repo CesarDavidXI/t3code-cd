@@ -3,6 +3,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { getCopilotProviderAuthGuidance } from "@t3tools/client-runtime/provider-status-copy";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { memo, useRef, useState, useSyncExternalStore } from "react";
@@ -105,6 +106,8 @@ export function getProviderStatusMessage(
   status: ServerProvider,
   resolve: MessageResolver = m,
 ): string {
+  const copilotAuthGuidance = getCopilotProviderAuthGuidance(status, resolve);
+  if (copilotAuthGuidance) return copilotAuthGuidance;
   if (
     status.auth.status !== "unauthenticated" &&
     status.compatibilityAdvisory?.status === "broken" &&

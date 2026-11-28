@@ -3,6 +3,7 @@ import type {
   ServerProviderVersionAdvisory,
   ServerProviderCompatibilityAdvisory,
 } from "@t3tools/contracts";
+import { getCopilotProviderAuthGuidance } from "@t3tools/client-runtime/provider-status-copy";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -88,7 +89,7 @@ export function getProviderSummary(
       headline: authLabel
         ? resolve(msg("Not authenticated · {method}", { method: authLabel }))
         : resolve(msg("Not authenticated")),
-      detail: provider.message ?? null,
+      detail: getCopilotProviderAuthGuidance(provider, resolve) ?? provider.message ?? null,
     };
   }
   if (isAntigravitySignInUnchecked(provider)) {

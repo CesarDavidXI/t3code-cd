@@ -5719,5 +5719,6 @@
   "46d614fa7b4bf1e5": "Exécutions de workflow",
   "f6cf1627f4acc5ef": "Visibilité du commentaire",
   "eb1fd384ad5919dd": "Note interne",
-  "b45f0b467e9406d0": "Répondre au client"
+  "b45f0b467e9406d0": "Répondre au client",
+  "fbc190a530291f79": "Connectez-vous à GitHub Copilot CLI sur l’environnement qui héberge T3, puis actualisez l’état du fournisseur. La connexion à VS Code est distincte et n’est pas réutilisée."
 }

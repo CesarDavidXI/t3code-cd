@@ -13048,5 +13048,6 @@
   "5807c08e225c6b3d": "Baixar",
   "0d50b5bfe7151ece": "Não foi possível baixar o arquivo",
   "eb1fd384ad5919dd": "Nota interna",
-  "b45f0b467e9406d0": "Responder ao cliente"
+  "b45f0b467e9406d0": "Responder ao cliente",
+  "fbc190a530291f79": "Entre na GitHub Copilot CLI no ambiente que hospeda o T3 e atualize o status do provedor. O login do VS Code é separado e não é reutilizado."
 }
