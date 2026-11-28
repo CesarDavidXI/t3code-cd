@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off - real temp directories and fixed clock fixtures.
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -30,11 +30,11 @@ const snapshot = (over: Partial<PoolSnapshot> = {}): PoolSnapshot => ({
 });
 
 async function withDir(run: (dir: string) => Promise<void>) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "quota-shared-"));
+  const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "quota-shared-"));
   try {
     await run(dir);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await NodeFSP.rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -46,7 +46,7 @@ describe("shared quota snapshots", () => {
         dir,
         snapshot({ windows: [{ ...snapshot().windows[0]!, remaining: 50 }] }),
       );
-      expect(await readdir(dir)).toEqual(["codex.json"]);
+      expect(await NodeFSP.readdir(dir)).toEqual(["codex.json"]);
       const [pool] = await readPoolSnapshots(dir, now);
       expect(pool).toMatchObject({ pool: "codex", ageMs: 60_000, stale: false });
       expect(pool!.windows[0]!.remaining).toBe(50);
@@ -61,13 +61,13 @@ describe("shared quota snapshots", () => {
         windows: [{ ...snapshot().windows[0]!, account: "a@b.c" }],
       };
       await writePoolSnapshot(dir, dirty as PoolSnapshot);
-      await writeFile(path.join(dir, "broken.json"), "{nope");
-      await writeFile(path.join(dir, "grok.json"), JSON.stringify(snapshot()));
-      await writeFile(path.join(dir, ".claude.1.tmp"), "{}");
+      await NodeFSP.writeFile(NodePath.join(dir, "broken.json"), "{nope");
+      await NodeFSP.writeFile(NodePath.join(dir, "grok.json"), JSON.stringify(snapshot()));
+      await NodeFSP.writeFile(NodePath.join(dir, ".claude.1.tmp"), "{}");
       const pools = await readPoolSnapshots(dir, now);
       expect(pools.map((pool) => pool.pool)).toEqual(["codex"]);
       expect(JSON.stringify(pools)).not.toMatch(/secret|a@b\.c/);
-      expect(await readPoolSnapshots(path.join(dir, "missing"), now)).toEqual([]);
+      expect(await readPoolSnapshots(NodePath.join(dir, "missing"), now)).toEqual([]);
     });
   });
 
@@ -120,7 +120,7 @@ describe("shared quota snapshots", () => {
         usageLimitsToPoolSnapshot("copilot", "x", { checkedAt: iso(0), windows: [] }),
       ).toBeUndefined();
       await expect(
-        publishUsageLimits("Bad Pool", "x", limits, path.join(dir, "no", "write")),
+        publishUsageLimits("Bad Pool", "x", limits, NodePath.join(dir, "no", "write")),
       ).resolves.toBeUndefined();
     });
   });
@@ -157,6 +157,6 @@ describe("shared quota snapshots", () => {
 
   it("uses DEVSPACE_QUOTA_DIR when set", () => {
     expect(quotaSnapshotDir({ DEVSPACE_QUOTA_DIR: "X" }, "H")).toBe("X");
-    expect(quotaSnapshotDir({}, "H")).toBe(path.join("H", ".devspace", "quota"));
+    expect(quotaSnapshotDir({}, "H")).toBe(NodePath.join("H", ".devspace", "quota"));
   });
 });

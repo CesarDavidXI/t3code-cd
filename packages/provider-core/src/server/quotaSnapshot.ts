@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off - plain Promise file IO and wall-clock ages shared with a non-Effect tool.
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
 
 // Shared with the devspace quota tool; format in tools/docs/shared-quota-snapshot.md.
@@ -36,9 +36,9 @@ export interface ReadPoolSnapshot extends PoolSnapshot {
 
 export function quotaSnapshotDir(
   env: Record<string, string | undefined> = process.env,
-  home: string = os.homedir(),
+  home: string = NodeOS.homedir(),
 ): string {
-  return env.DEVSPACE_QUOTA_DIR || path.join(home, ".devspace", "quota");
+  return env.DEVSPACE_QUOTA_DIR || NodePath.join(home, ".devspace", "quota");
 }
 
 const isoOrUndefined = (value: unknown): string | undefined => {
@@ -58,7 +58,7 @@ export function isPoolSnapshotStale(snapshot: PoolSnapshot, now: Date = new Date
 }
 
 /** Whitelist parse: unknown fields are dropped and invalid snapshots return undefined. */
-export function parsePoolSnapshot(raw: unknown): PoolSnapshot | undefined {
+function parsePoolSnapshot(raw: unknown): PoolSnapshot | undefined {
   const value = raw as Record<string, unknown> | null;
   if (
     !value ||
@@ -98,13 +98,13 @@ export function parsePoolSnapshot(raw: unknown): PoolSnapshot | undefined {
 export async function writePoolSnapshot(dir: string, snapshot: PoolSnapshot): Promise<void> {
   const parsed = parsePoolSnapshot(snapshot);
   if (!parsed) throw new Error(`Invalid pool snapshot for ${snapshot.pool}`);
-  await mkdir(dir, { recursive: true });
-  const tmp = path.join(dir, `.${parsed.pool}.${process.pid}.${Date.now()}.tmp`);
+  await NodeFSP.mkdir(dir, { recursive: true });
+  const tmp = NodePath.join(dir, `.${parsed.pool}.${process.pid}.${Date.now()}.tmp`);
   try {
-    await writeFile(tmp, `${JSON.stringify(parsed, null, 2)}\n`, { flag: "wx" });
-    await rename(tmp, path.join(dir, `${parsed.pool}.json`));
+    await NodeFSP.writeFile(tmp, `${JSON.stringify(parsed, null, 2)}\n`, { flag: "wx" });
+    await NodeFSP.rename(tmp, NodePath.join(dir, `${parsed.pool}.json`));
   } finally {
-    await rm(tmp, { force: true });
+    await NodeFSP.rm(tmp, { force: true });
   }
 }
 
@@ -114,7 +114,7 @@ export async function readPoolSnapshots(
 ): Promise<ReadonlyArray<ReadPoolSnapshot>> {
   let names: string[];
   try {
-    names = await readdir(dir);
+    names = await NodeFSP.readdir(dir);
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return [];
     throw error;
@@ -123,7 +123,9 @@ export async function readPoolSnapshots(
   for (const name of names.filter((item) => item.endsWith(".json") && !item.startsWith("."))) {
     let parsed: PoolSnapshot | undefined;
     try {
-      parsed = parsePoolSnapshot(JSON.parse(await readFile(path.join(dir, name), "utf8")));
+      parsed = parsePoolSnapshot(
+        JSON.parse(await NodeFSP.readFile(NodePath.join(dir, name), "utf8")),
+      );
     } catch {
       // An unreadable file is skipped rather than failing the others.
     }
