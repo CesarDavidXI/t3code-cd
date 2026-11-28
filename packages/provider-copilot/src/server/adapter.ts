@@ -4,6 +4,7 @@ import { ProviderDriverKind } from "@t3tools/contracts";
 import type {
   ModelSelection,
   OrchestrationV2ConversationMessage,
+  OrchestrationV2ExecutionNode,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderSession,
   OrchestrationV2ProviderThread,
@@ -17,11 +18,11 @@ import type {
   RuntimeRequestId,
   ThreadId,
   ServerProviderModel,
-  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -217,7 +218,11 @@ interface CopilotThreadState {
   readonly messages: OrchestrationV2ConversationMessage[];
   readonly runtimeRequests: Map<
     RuntimeRequestId,
-    { readonly request: OrchestrationV2RuntimeRequest; readonly itemId: TurnItemId }
+    {
+      readonly request: OrchestrationV2RuntimeRequest;
+      readonly node: OrchestrationV2ExecutionNode;
+      readonly item: OrchestrationV2TurnItem;
+    }
   >;
   readonly permissionBroker: ReturnType<typeof createCopilotPermissionBroker>;
 }
@@ -245,6 +250,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
       const sessionScope = yield* Effect.scope;
       const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
       const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const approvalPermit = yield* Semaphore.make(1);
       const threads = new Map<ProviderThreadId, CopilotThreadState>();
       const requests = new Map<
         RuntimeRequestId,
@@ -254,6 +260,52 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
         Queue.offer(events, event).pipe(Effect.asVoid);
       const emitFromCallback = async (event: ProviderAdapter.ProviderAdapterV2Event) =>
         runPromise(emit(event));
+
+      const settlePendingApprovals = (
+        thread: CopilotThreadState,
+        providerTurnId: OrchestrationV2ProviderTurn["id"],
+      ) =>
+        approvalPermit.withPermits(1)(
+          Effect.gen(function* () {
+            const pending = [...thread.runtimeRequests.entries()].filter(
+              ([, stored]) =>
+                stored.request.status === "pending" &&
+                stored.request.providerTurnId === providerTurnId,
+            );
+            if (pending.length === 0) return;
+            const resolvedAt = yield* DateTime.now;
+            for (const [requestId, stored] of pending) {
+              requests.delete(requestId);
+              const request = {
+                ...stored.request,
+                status: "resolved" as const,
+                decision: "decline" as const,
+                resolvedAt,
+              };
+              const node = {
+                ...stored.node,
+                status: "cancelled" as const,
+                completedAt: resolvedAt,
+              };
+              const item = {
+                ...stored.item,
+                status: "cancelled" as const,
+                completedAt: resolvedAt,
+                updatedAt: resolvedAt,
+              };
+              thread.runtimeRequests.set(requestId, { request, node, item });
+              yield* emit({
+                type: "runtime_request.updated",
+                driver: COPILOT_PROVIDER,
+                threadId: thread.providerThread.appThreadId ?? undefined,
+                runtimeRequest: request,
+              });
+              yield* emit({ type: "node.updated", driver: COPILOT_PROVIDER, node });
+              yield* emit({ type: "turn_item.updated", driver: COPILOT_PROVIDER, turnItem: item });
+              thread.permissionBroker.respond(requestId, "decline");
+            }
+          }),
+        );
 
       const session: OrchestrationV2ProviderSession = {
         id: input.providerSessionId,
@@ -351,6 +403,23 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     createdAt: requestAt,
                     resolvedAt: null,
                   };
+                  const node: OrchestrationV2ExecutionNode = {
+                    id: nodeId,
+                    threadId: activeTurn.input.threadId,
+                    runId: activeTurn.input.runId,
+                    parentNodeId: activeTurn.input.rootNodeId,
+                    rootNodeId: activeTurn.input.rootNodeId,
+                    kind: "approval_request",
+                    status: "waiting",
+                    countsForRun: false,
+                    providerThreadId,
+                    providerTurnId: activeTurn.providerTurnId,
+                    nativeItemRef: providerRef(nativeRequestId),
+                    runtimeRequestId: requestId,
+                    checkpointScopeId: null,
+                    startedAt: requestAt,
+                    completedAt: null,
+                  };
                   const item: OrchestrationV2TurnItem = {
                     id: itemId,
                     threadId: activeTurn.input.threadId,
@@ -376,13 +445,22 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                       { decision: "decline", label: "Deny" },
                     ],
                   };
-                  currentThread.runtimeRequests.set(requestId, { request: runtimeRequest, itemId });
+                  currentThread.runtimeRequests.set(requestId, {
+                    request: runtimeRequest,
+                    node,
+                    item,
+                  });
                   requests.set(requestId, { thread: currentThread, nativeRequestId });
                   return currentThread.permissionBroker.request({
                     nativeRequestId,
                     runtimeRequestId: requestId,
                     permissionKind: request.kind,
                     publish: () => {
+                      void emitFromCallback({
+                        type: "node.updated",
+                        driver: COPILOT_PROVIDER,
+                        node,
+                      });
                       void emitFromCallback({
                         type: "runtime_request.updated",
                         driver: COPILOT_PROVIDER,
@@ -518,8 +596,9 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               Effect.ensuring(Effect.sync(usage.dispose)),
               Effect.matchEffect({
                 onFailure: Effect.fnUntraced(function* () {
+                  if (thread.activeTurn === activeTurn) thread.activeTurn = null;
+                  yield* settlePendingApprovals(thread, providerTurnId);
                   const completedAt = yield* DateTime.now;
-                  if (thread.activeTurn === activeTurn) thread.permissionBroker.close();
                   const status = activeTurn.interrupted ? "interrupted" : "failed";
                   yield* emit({
                     type: "provider_turn.updated",
@@ -552,9 +631,11 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                         }),
                     threadDisposition: "reusable",
                   });
-                  if (thread.activeTurn === activeTurn) thread.activeTurn = null;
                 }),
                 onSuccess: Effect.fnUntraced(function* (response) {
+                  const wasActive = thread.activeTurn === activeTurn;
+                  if (wasActive) thread.activeTurn = null;
+                  yield* settlePendingApprovals(thread, providerTurnId);
                   const completedAt = yield* DateTime.now;
                   const text = response?.data.content ?? "";
                   if (text.length > 0) {
@@ -615,7 +696,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     threadId: turnInput.threadId,
                     providerTurn: {
                       ...providerTurn,
-                      ...usage.snapshot(thread.activeTurn?.providerTurnId === providerTurnId),
+                      ...usage.snapshot(wasActive),
                       status,
                       completedAt,
                     },
@@ -630,7 +711,6 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     failure: null,
                     threadDisposition: "reusable",
                   });
-                  if (thread.activeTurn === activeTurn) thread.activeTurn = null;
                 }),
               }),
             );
@@ -695,28 +775,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
 
           thread.activeTurn.interrupted = true;
           thread.activeTurn = null;
-          const pendingRequests = [...thread.runtimeRequests.entries()].filter(
-            ([, stored]) => stored.request.status === "pending",
-          );
-          for (const [requestId] of pendingRequests) requests.delete(requestId);
-          thread.permissionBroker.close();
-
-          const resolvedAt = yield* DateTime.now;
-          for (const [requestId, stored] of pendingRequests) {
-            const runtimeRequest = {
-              ...stored.request,
-              status: "resolved" as const,
-              decision: "decline" as const,
-              resolvedAt,
-            };
-            thread.runtimeRequests.set(requestId, { ...stored, request: runtimeRequest });
-            yield* emit({
-              type: "runtime_request.updated",
-              driver: COPILOT_PROVIDER,
-              threadId: thread.providerThread.appThreadId ?? undefined,
-              runtimeRequest,
-            });
-          }
+          yield* settlePendingApprovals(thread, providerTurnId);
 
           return yield* Effect.tryPromise({
             try: () => thread.session.abort(),
@@ -743,39 +802,57 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               }),
           });
         }),
-        respondToRuntimeRequest: Effect.fn("CopilotAdapterV2.respondToRuntimeRequest")(function* ({
-          requestId,
-          decision,
-        }) {
-          const pending = requests.get(requestId);
-          if (
-            !pending ||
-            !decision ||
-            !pending.thread.permissionBroker.respond(requestId, decision)
-          ) {
-            return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-              driver: COPILOT_PROVIDER,
-              requestId,
-            });
-          }
-          requests.delete(requestId);
-          const stored = pending.thread.runtimeRequests.get(requestId);
-          if (!stored) return;
-          const resolvedAt = yield* DateTime.now;
-          const runtimeRequest = {
-            ...stored.request,
-            status: "resolved" as const,
-            decision,
-            resolvedAt,
-          };
-          pending.thread.runtimeRequests.set(requestId, { ...stored, request: runtimeRequest });
-          yield* emit({
-            type: "runtime_request.updated",
-            driver: COPILOT_PROVIDER,
-            threadId: pending.thread.providerThread.appThreadId ?? undefined,
-            runtimeRequest,
-          });
-        }),
+        respondToRuntimeRequest: ({ requestId, decision }) =>
+          approvalPermit.withPermits(1)(
+            Effect.gen(function* () {
+              const pending = requests.get(requestId);
+              const stored = pending?.thread.runtimeRequests.get(requestId);
+              if (
+                !pending ||
+                !stored ||
+                pending.thread.activeTurn?.providerTurnId !== stored.request.providerTurnId ||
+                !decision ||
+                !pending.thread.permissionBroker.respond(requestId, decision)
+              ) {
+                return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
+                  driver: COPILOT_PROVIDER,
+                  requestId,
+                });
+              }
+              requests.delete(requestId);
+              const resolvedAt = yield* DateTime.now;
+              const runtimeRequest = {
+                ...stored.request,
+                status: "resolved" as const,
+                decision,
+                resolvedAt,
+              };
+              const node = {
+                ...stored.node,
+                status: "completed" as const,
+                completedAt: resolvedAt,
+              };
+              const item = {
+                ...stored.item,
+                status: "completed" as const,
+                completedAt: resolvedAt,
+                updatedAt: resolvedAt,
+              };
+              pending.thread.runtimeRequests.set(requestId, {
+                request: runtimeRequest,
+                node,
+                item,
+              });
+              yield* emit({
+                type: "runtime_request.updated",
+                driver: COPILOT_PROVIDER,
+                threadId: pending.thread.providerThread.appThreadId ?? undefined,
+                runtimeRequest,
+              });
+              yield* emit({ type: "node.updated", driver: COPILOT_PROVIDER, node });
+              yield* emit({ type: "turn_item.updated", driver: COPILOT_PROVIDER, turnItem: item });
+            }),
+          ),
         readThreadSnapshot: Effect.fn("CopilotAdapterV2.readThreadSnapshot")(function* ({
           providerThread,
         }) {

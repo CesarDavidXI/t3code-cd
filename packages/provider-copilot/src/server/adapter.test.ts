@@ -18,7 +18,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -187,8 +186,8 @@ describe("Copilot provider adapter", () => {
     ),
   );
 
-  it.effect.each(["resolve", "reject"] as const)(
-    "rejects pending approvals and reports interruption when the SDK turn %ss",
+  it.effect.each(["resolve", "reject", "fail", "approve"] as const)(
+    "settles pending approvals when the SDK turn %ss",
     (settlement) =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -203,6 +202,10 @@ describe("Copilot provider adapter", () => {
           });
           let permissionHandler: PermissionHandler | undefined;
           let pendingPermission: Promise<unknown> | undefined;
+          let failTurn: (() => void) | undefined;
+          const failure = new Promise<never>((_, reject) => {
+            failTurn = () => reject(new Error("SDK turn failed"));
+          });
           const client = {
             createSession: async (options: CreateSessionOptions) => {
               permissionHandler = options.permissions?.onRequest;
@@ -229,6 +232,7 @@ describe("Copilot provider adapter", () => {
                       { sessionId: options.sessionId!, requestId: "native-approval" },
                     ),
                   );
+                  if (settlement === "fail") await failure;
                   await pendingPermission;
                   if (settlement === "reject") throw new Error("SDK turn aborted");
                   return { data: { content: "" } };
@@ -253,12 +257,18 @@ describe("Copilot provider adapter", () => {
             runtimePolicy,
           });
           const requestOrTerminalEvent = yield* Effect.forkScoped(
-            Stream.runHead(
+            runtime.events.pipe(
               Stream.filter(
-                runtime.events,
+                (event) =>
+                  event.type === "node.updated" ||
+                  event.type === "runtime_request.updated" ||
+                  event.type === "turn.terminal",
+              ),
+              Stream.takeUntil(
                 (event) =>
                   event.type === "runtime_request.updated" || event.type === "turn.terminal",
               ),
+              Stream.runCollect,
             ),
           );
           const now = yield* DateTime.now;
@@ -305,10 +315,21 @@ describe("Copilot provider adapter", () => {
             runtimePolicy,
           });
 
-          const firstEvent = Option.getOrThrow(yield* Fiber.join(requestOrTerminalEvent));
+          const firstEvents = yield* Fiber.join(requestOrTerminalEvent);
+          const firstEvent = firstEvents.find(
+            (event) => event.type === "runtime_request.updated" || event.type === "turn.terminal",
+          );
+          expect(firstEvent).toBeDefined();
+          if (!firstEvent) return;
           expect(firstEvent.type).toBe("runtime_request.updated");
           if (firstEvent.type !== "runtime_request.updated") return;
           const { id: requestId, providerTurnId } = firstEvent.runtimeRequest;
+          expect(firstEvents).toContainEqual(
+            expect.objectContaining({
+              type: "node.updated",
+              node: expect.objectContaining({ runtimeRequestId: requestId, status: "waiting" }),
+            }),
+          );
           expect(providerTurnId).not.toBeNull();
           const settlementEvents = yield* Effect.forkScoped(
             runtime.events.pipe(
@@ -317,38 +338,86 @@ describe("Copilot provider adapter", () => {
                   (event.type === "runtime_request.updated" &&
                     event.runtimeRequest.id === requestId &&
                     event.runtimeRequest.status === "resolved") ||
+                  (event.type === "turn_item.updated" &&
+                    event.turnItem.type === "approval_request" &&
+                    event.turnItem.requestId === requestId &&
+                    event.turnItem.status !== "waiting") ||
+                  (event.type === "node.updated" &&
+                    event.node.runtimeRequestId === requestId &&
+                    event.node.status !== "waiting") ||
                   (event.type === "provider_turn.updated" &&
                     event.providerTurn.id === providerTurnId &&
                     event.providerTurn.status !== "running") ||
                   (event.type === "turn.terminal" && event.providerTurnId === providerTurnId),
               ),
-              Stream.take(3),
+              Stream.takeUntil((event) => event.type === "turn.terminal"),
               Stream.runCollect,
             ),
           );
 
-          yield* runtime.interruptTurn({ providerThread, providerTurnId: providerTurnId! });
+          if (settlement === "fail") {
+            failTurn!();
+          } else if (settlement === "approve") {
+            yield* runtime.respondToRuntimeRequest({ requestId, decision: "accept" });
+          } else {
+            yield* runtime.interruptTurn({ providerThread, providerTurnId: providerTurnId! });
+          }
 
+          const updates = yield* Fiber.join(settlementEvents);
           const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
           expect(snapshot.runtimeRequests).toMatchObject([
-            { id: requestId, status: "resolved", decision: "decline" },
+            {
+              id: requestId,
+              status: "resolved",
+              decision: settlement === "approve" ? "accept" : "decline",
+            },
           ]);
-          const updates = yield* Fiber.join(settlementEvents);
           expect(updates).toContainEqual(
             expect.objectContaining({
               type: "turn.terminal",
-              status: "interrupted",
-              failure: null,
+              status:
+                settlement === "fail"
+                  ? "failed"
+                  : settlement === "approve"
+                    ? "completed"
+                    : "interrupted",
             }),
           );
           expect(updates).toContainEqual(
             expect.objectContaining({
               type: "provider_turn.updated",
-              providerTurn: expect.objectContaining({ status: "interrupted" }),
+              providerTurn: expect.objectContaining({
+                status:
+                  settlement === "fail"
+                    ? "failed"
+                    : settlement === "approve"
+                      ? "completed"
+                      : "interrupted",
+              }),
+            }),
+          );
+          expect(updates).toContainEqual(
+            expect.objectContaining({
+              type: "turn_item.updated",
+              turnItem: expect.objectContaining({
+                requestId,
+                status: settlement === "approve" ? "completed" : "cancelled",
+              }),
+            }),
+          );
+          expect(updates).toContainEqual(
+            expect.objectContaining({
+              type: "node.updated",
+              node: expect.objectContaining({
+                runtimeRequestId: requestId,
+                status: settlement === "approve" ? "completed" : "cancelled",
+              }),
             }),
           );
           expect(pendingPermission).toBeDefined();
-          expect(yield* Effect.promise(() => pendingPermission!)).toEqual({ kind: "reject" });
+          expect(yield* Effect.promise(() => pendingPermission!)).toEqual({
+            kind: settlement === "approve" ? "approve-once" : "reject",
+          });
           const responseError = yield* Effect.flip(
             runtime.respondToRuntimeRequest({ requestId, decision: "accept" }),
           );
