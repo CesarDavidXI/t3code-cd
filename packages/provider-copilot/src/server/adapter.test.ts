@@ -210,6 +210,7 @@ describe("Copilot provider adapter", () => {
               disconnect: async () => undefined,
               setModel: async () => undefined,
               abort: async () => undefined,
+              on: () => () => undefined,
               sendAndWait: async () => {
                 pendingPermission = Promise.resolve(
                   permissionHandler!(

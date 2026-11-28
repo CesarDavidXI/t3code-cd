@@ -27,6 +27,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import { observeCopilotTurnUsage } from "./usage.ts";
 
 type CopilotModel = Pick<Model, "id" | "name" | "provider">;
 
@@ -499,6 +500,10 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               threadId: turnInput.threadId,
               providerTurn,
             });
+            const usage = observeCopilotTurnUsage(
+              thread.session,
+              () => thread.activeTurn?.providerTurnId === providerTurnId,
+            );
             yield* Effect.tryPromise({
               try: () => thread.session.sendAndWait({ prompt: turnInput.message.text }),
               catch: (cause) =>
@@ -508,6 +513,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                   cause,
                 }),
             }).pipe(
+              Effect.ensuring(Effect.sync(usage.dispose)),
               Effect.matchEffect({
                 onFailure: Effect.fnUntraced(function* () {
                   const completedAt = yield* DateTime.now;
@@ -516,7 +522,12 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     type: "provider_turn.updated",
                     driver: COPILOT_PROVIDER,
                     threadId: turnInput.threadId,
-                    providerTurn: { ...providerTurn, status: "failed", completedAt },
+                    providerTurn: {
+                      ...providerTurn,
+                      ...usage.snapshot(false),
+                      status: "failed",
+                      completedAt,
+                    },
                   });
                   yield* emit({
                     type: "turn.terminal",
@@ -594,7 +605,12 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     type: "provider_turn.updated",
                     driver: COPILOT_PROVIDER,
                     threadId: turnInput.threadId,
-                    providerTurn: { ...providerTurn, status: "completed", completedAt },
+                    providerTurn: {
+                      ...providerTurn,
+                      ...usage.snapshot(thread.activeTurn?.providerTurnId === providerTurnId),
+                      status: "completed",
+                      completedAt,
+                    },
                   });
                   yield* emit({
                     type: "turn.terminal",

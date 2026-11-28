@@ -22,6 +22,7 @@ import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { CopilotSettings } from "../settings.ts";
 import { COPILOT_PROVIDER, makeCopilotAdapterV2, mapCopilotModels } from "./adapter.ts";
+import { probeCopilotQuota } from "./usage.ts";
 
 type CopilotCatalogClient = {
   readonly getAuthStatus: () => Promise<{
@@ -175,6 +176,12 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
       manualCommand: "Sign in with the GitHub Copilot CLI on the T3 hosting environment.",
     });
     const resolveMaintenance = () => Effect.succeed(maintenance);
+    const checkUsageLimits = Effect.gen(function* () {
+      const checkedAt = DateTime.formatIso(yield* DateTime.now);
+      return yield* Effect.promise(() =>
+        probeCopilotQuota(checkedAt, () => client.rpc.account.getQuota({})),
+      );
+    });
     const checkedSnapshot = Effect.gen(function* () {
       if (!effectiveConfig.enabled) {
         return stamp(
@@ -187,6 +194,8 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
       }
       const result = yield* Effect.promise(() => probeCopilotCatalog(client));
       models = result.models.map((model) => ({ ...model, supportsTextGeneration: false }));
+      const usageLimits =
+        result.auth.status === "authenticated" ? yield* checkUsageLimits : undefined;
       return stamp({
         ...initialCopilotSnapshot({
           instanceId,
@@ -196,6 +205,7 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
         status: result.status === "ready" ? "ready" : "error",
         auth: result.auth,
         models,
+        ...(usageLimits ? { usageLimits } : {}),
         ...(result.status === "error" ? { message: result.message } : {}),
       });
     });
@@ -215,6 +225,7 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
           ),
         ),
       checkProvider: checkedSnapshot,
+      checkUsageLimits,
       refreshOnInterval: false,
     }).pipe(
       Effect.mapError(
