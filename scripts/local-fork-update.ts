@@ -118,6 +118,10 @@ export function shouldInstallDependencies(changedPaths: string, installPending: 
   );
 }
 
+export function shouldSkipUpstreamMerge(mergeBaseExitCode: number): boolean {
+  return mergeBaseExitCode === 1;
+}
+
 export function createForkUpdateBuildArguments(buildVersion: string, outputDir: string): string[] {
   return [
     "--platform",
@@ -524,24 +528,44 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   }
   const head = (yield* readCommand("git", ["rev-parse", "--verify", "HEAD"], repoRoot)).trim();
   yield* runCommand("git", ["fetch", "upstream", "main:refs/remotes/upstream/main"], repoRoot);
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const mergeBaseExitCode = Number(
+    yield* spawner.exitCode(
+      ChildProcess.make("git", ["merge-base", "HEAD", "upstream/main"], {
+        cwd: repoRoot,
+        stdout: "ignore",
+        stderr: "inherit",
+      }),
+    ),
+  );
+  const skipUpstreamMerge = shouldSkipUpstreamMerge(mergeBaseExitCode);
+  if (skipUpstreamMerge) {
+    yield* Console.log("No merge base with upstream/main; building from local main.");
+  } else if (mergeBaseExitCode !== 0) {
+    return yield* new LocalForkUpdateCommandError({
+      command: "git merge-base HEAD upstream/main",
+      exitCode: mergeBaseExitCode,
+    });
+  }
   const resourceMonitorChangedSinceInstalledBuild =
     (yield* readCommand(
       "git",
       ["diff", "--name-only", installedBuildCommit, "HEAD", "--", "native/resource-monitor"],
       repoRoot,
     )).trim().length > 0 ||
-    (yield* readCommand(
-      "git",
-      [
-        "diff",
-        "--name-only",
-        installedBuildCommit,
-        "upstream/main",
-        "--",
-        "native/resource-monitor",
-      ],
-      repoRoot,
-    )).trim().length > 0;
+    (!skipUpstreamMerge &&
+      (yield* readCommand(
+        "git",
+        [
+          "diff",
+          "--name-only",
+          installedBuildCommit,
+          "upstream/main",
+          "--",
+          "native/resource-monitor",
+        ],
+        repoRoot,
+      )).trim().length > 0);
   const updatePreflightError = validateForkUpdatePreflight({
     branch,
     hasTrackedChanges: status.trim().length > 0,
@@ -559,11 +583,13 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     });
   }
   const dependencyManifestPaths = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
-  const incomingDependencyChanges = (yield* readCommand(
-    "git",
-    ["diff", "--name-only", head, "upstream/main", "--", ...dependencyManifestPaths],
-    repoRoot,
-  )).trim();
+  const incomingDependencyChanges = skipUpstreamMerge
+    ? ""
+    : (yield* readCommand(
+        "git",
+        ["diff", "--name-only", head, "upstream/main", "--", ...dependencyManifestPaths],
+        repoRoot,
+      )).trim();
   const dependencyInstallMarker = path.join(nativeRoot, ".local-fork-dependencies-install-pending");
   let dependencyInstallPending = yield* fs.exists(dependencyInstallMarker);
   if (dependencyInstallPending) {
@@ -579,14 +605,16 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   }
 
   const oldHead = head;
-  const merge = yield* Effect.exit(
-    runCommand("git", ["merge", "--no-edit", "--no-overwrite-ignore", "upstream/main"], repoRoot),
-  );
-  if (merge._tag === "Failure") {
-    yield* runCommand("git", ["merge", "--abort"], repoRoot);
-    return yield* new LocalForkUpdateError({
-      reason: "Upstream merge failed; the attempted merge was aborted.",
-    });
+  if (!skipUpstreamMerge) {
+    const merge = yield* Effect.exit(
+      runCommand("git", ["merge", "--no-edit", "--no-overwrite-ignore", "upstream/main"], repoRoot),
+    );
+    if (merge._tag === "Failure") {
+      yield* runCommand("git", ["merge", "--abort"], repoRoot);
+      return yield* new LocalForkUpdateError({
+        reason: "Upstream merge failed; the attempted merge was aborted.",
+      });
+    }
   }
 
   const changedPaths = (yield* readCommand(
@@ -618,12 +646,14 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     repoRoot,
     env,
   );
-  yield* runCommand(
-    "vp.cmd",
-    ["run", "check:changed", "upstream/main", "--concurrency", "1"],
-    repoRoot,
-    env,
-  );
+  if (!skipUpstreamMerge) {
+    yield* runCommand(
+      "vp.cmd",
+      ["run", "check:changed", "upstream/main", "--concurrency", "1"],
+      repoRoot,
+      env,
+    );
+  }
 
   const commit = (yield* readCommand("git", ["rev-parse", "--short=12", "HEAD"], repoRoot)).trim();
   const candidateName = `win-unpacked-update-${commit}`;

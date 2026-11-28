@@ -7,6 +7,7 @@ import {
   resourceMonitorBinariesMatch,
   serverBundleMatchesPublicConfig,
   shouldInstallDependencies,
+  shouldSkipUpstreamMerge,
   validateForkUpdatePreflight,
 } from "./local-fork-update.ts";
 
@@ -127,6 +128,12 @@ describe("local fork updater", () => {
     expect(shouldInstallDependencies("", true)).toBe(true);
     expect(shouldInstallDependencies("packages/shared/package.json", false)).toBe(true);
     expect(shouldInstallDependencies("apps/web/src/main.tsx", false)).toBe(false);
+  });
+
+  it("falls back to local main only when merge-base finds no common ancestor", () => {
+    expect(shouldSkipUpstreamMerge(1)).toBe(true);
+    expect(shouldSkipUpstreamMerge(0)).toBe(false);
+    expect(shouldSkipUpstreamMerge(128)).toBe(false);
   });
 
   it("recovers the CLI OAuth client ID from legacy bundles", () => {
