@@ -17,7 +17,11 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Command } from "effect/cli";
 
 import { loadRepoEnv, type T3CodePublicConfig } from "./lib/public-config.ts";
-import { validateWindowsPackagedPayload } from "./build-desktop-artifact.ts";
+import {
+  resourceMonitorExecutableName,
+  resolveResourceMonitorRustTargets,
+  validateWindowsPackagedPayload,
+} from "./build-desktop-artifact.ts";
 
 const COMPARED_CONFIG_KEYS = [
   "clerkPublishableKey",
@@ -28,6 +32,18 @@ const COMPARED_CONFIG_KEYS = [
   "relayClientOtlpTracesDataset",
   "relayClientOtlpTracesToken",
 ] as const satisfies ReadonlyArray<keyof T3CodePublicConfig>;
+const SERVER_CONFIG_KEYS = [
+  "clerkPublishableKey",
+  "clerkCliOAuthClientId",
+  "relayUrl",
+  "relayClientOtlpTracesUrl",
+  "relayClientOtlpTracesDataset",
+  "relayClientOtlpTracesToken",
+] as const satisfies ReadonlyArray<keyof T3CodePublicConfig>;
+
+type PackagedConnectConfig = T3CodePublicConfig & {
+  readonly hostedAppUrl: string | undefined;
+};
 
 const RepoRoot = Effect.service(Path.Path).pipe(
   Effect.flatMap((path) => path.fromFileUrl(new URL("..", import.meta.url))),
@@ -46,13 +62,75 @@ export function validateForkUpdatePreflight(input: {
   readonly branch: string;
   readonly hasTrackedChanges: boolean;
   readonly resourceMonitorChanged: boolean;
+  readonly resourceMonitorBinaryMatchesInstalled: boolean;
 }): string | undefined {
   if (input.branch !== "main") return "The local fork updater only runs on main.";
   if (input.hasTrackedChanges) return "Commit or stash tracked changes before updating.";
   if (input.resourceMonitorChanged) {
-    return "Upstream changed native/resource-monitor; refusing to reuse the existing Windows binary.";
+    return "native/resource-monitor changed since the running app was built; refusing to reuse its Windows binary.";
+  }
+  if (!input.resourceMonitorBinaryMatchesInstalled) {
+    return "The cached resource-monitor binary differs from the running app; refusing to reuse it.";
   }
   return undefined;
+}
+
+export function resourceMonitorBinariesMatch(left: Uint8Array, right: Uint8Array): boolean {
+  return left.length === right.length && left.every((byte, index) => byte === right[index]);
+}
+
+export function parsePackagedBuildMetadata(source: string): {
+  readonly version: string;
+  readonly commitHash: string;
+} {
+  const manifest = JSON.parse(source) as {
+    readonly version?: unknown;
+    readonly t3codeCommitHash?: unknown;
+  };
+  if (typeof manifest.version !== "string" || manifest.version.length === 0) {
+    throw new LocalForkUpdateError({ reason: "Packaged app is missing its version." });
+  }
+  if (
+    typeof manifest.t3codeCommitHash !== "string" ||
+    !/^[a-f0-9]{7,40}$/i.test(manifest.t3codeCommitHash)
+  ) {
+    throw new LocalForkUpdateError({ reason: "Packaged app is missing its source commit." });
+  }
+  return { version: manifest.version, commitHash: manifest.t3codeCommitHash };
+}
+
+export function serverBundleMatchesPublicConfig(
+  config: PackagedConnectConfig,
+  source: string,
+): boolean {
+  return SERVER_CONFIG_KEYS.every((key) => {
+    const value = config[key];
+    return value === undefined || source.includes(value);
+  });
+}
+
+export function shouldInstallDependencies(changedPaths: string, installPending: boolean): boolean {
+  return (
+    installPending ||
+    changedPaths
+      .split(/\r?\n/)
+      .some((file) => /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/.test(file))
+  );
+}
+
+export function createForkUpdateBuildArguments(buildVersion: string, outputDir: string): string[] {
+  return [
+    "--platform",
+    "win",
+    "--target",
+    "dir",
+    "--arch",
+    "x64",
+    "--build-version",
+    buildVersion,
+    "--output-dir",
+    outputDir,
+  ];
 }
 
 function extractBalancedObject(source: string, start: number, label: string): string {
@@ -142,7 +220,7 @@ function findConfigObjectField(object: string, key: string): string {
   return extractBalancedObject(object, start, key);
 }
 
-export function parseBundledPublicConfig(source: string): T3CodePublicConfig {
+export function parseBundledPublicConfig(source: string): PackagedConnectConfig {
   const firstField = /\bclerkPublishableKey\s*:/.exec(source);
   if (!firstField) {
     throw new LocalForkUpdateError({
@@ -169,7 +247,21 @@ export function parseBundledPublicConfig(source: string): T3CodePublicConfig {
     relayClientOtlpTracesUrl: readConfigLiteral(tracing, "tracesUrl"),
     relayClientOtlpTracesDataset: readConfigLiteral(tracing, "tracesDataset"),
     relayClientOtlpTracesToken: readConfigLiteral(tracing, "tracesToken"),
+    hostedAppUrl: readBundledHostedAppUrl(source),
   };
+}
+
+function readBundledHostedAppUrl(source: string): string | undefined {
+  const values = [
+    ...source.matchAll(/(?:["']?VITE_HOSTED_APP_URL["']?)\s*:\s*("(?:\\.|[^"\\])*")/g),
+  ].map((match) => JSON.parse(match[1]!) as string);
+  const distinct = new Set(values);
+  if (distinct.size > 1) {
+    throw new LocalForkUpdateError({
+      reason: "Packaged web assets contain conflicting hosted app URLs.",
+    });
+  }
+  return values[0]?.trim() || undefined;
 }
 
 function parseLegacyBundledCliOAuthClientId(source: string): string | undefined {
@@ -240,7 +332,7 @@ function parseLegacyBundledCliOAuthClientId(source: string): string | undefined 
   return value.trim() || undefined;
 }
 
-function readAsarPublicConfig(asarPath: string): T3CodePublicConfig {
+function readAsarPublicConfig(asarPath: string): PackagedConnectConfig {
   const entries = Asar.listPackage(asarPath, { isPack: false });
   const configAssets = entries.filter((entry) =>
     /^[/\\]?apps[/\\]server[/\\]dist[/\\]client[/\\]assets[/\\]publicConfig-[^/\\]+\.js$/.test(
@@ -262,11 +354,29 @@ function readAsarPublicConfig(asarPath: string): T3CodePublicConfig {
   return parseBundledPublicConfig(`${config}\n${main}`);
 }
 
-function publicConfigsMatch(left: T3CodePublicConfig, right: T3CodePublicConfig): boolean {
-  return COMPARED_CONFIG_KEYS.every((key) => left[key] === right[key]);
+function readAsarServerBundle(asarPath: string): string {
+  const entries = Asar.listPackage(asarPath, { isPack: false });
+  const serverModules = entries.filter((entry) =>
+    /^[/\\]?apps[/\\]server[/\\]dist[/\\].*\.mjs$/.test(entry),
+  );
+  if (serverModules.length === 0) {
+    throw new LocalForkUpdateError({ reason: "Packaged server bundle is missing." });
+  }
+  return serverModules
+    .map((entry) =>
+      Asar.extractFile(asarPath, entry.replaceAll("/", "\\").replace(/^\\+/, "")).toString("utf8"),
+    )
+    .join("\n");
 }
 
-function envForPublicConfig(config: T3CodePublicConfig): Record<string, string | undefined> {
+function publicConfigsMatch(left: PackagedConnectConfig, right: PackagedConnectConfig): boolean {
+  return (
+    COMPARED_CONFIG_KEYS.every((key) => left[key] === right[key]) &&
+    left.hostedAppUrl === right.hostedAppUrl
+  );
+}
+
+function envForPublicConfig(config: PackagedConnectConfig): Record<string, string | undefined> {
   return {
     T3CODE_CLERK_PUBLISHABLE_KEY: config.clerkPublishableKey,
     T3CODE_CLERK_JWT_TEMPLATE: config.clerkJwtTemplate,
@@ -278,6 +388,8 @@ function envForPublicConfig(config: T3CodePublicConfig): Record<string, string |
     T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: config.relayClientOtlpTracesUrl,
     T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: config.relayClientOtlpTracesDataset,
     T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: config.relayClientOtlpTracesToken,
+    T3CODE_HOSTED_APP_URL: config.hostedAppUrl ?? "",
+    VITE_HOSTED_APP_URL: config.hostedAppUrl ?? "",
   };
 }
 
@@ -324,14 +436,11 @@ const readCommand = Effect.fn("localForkUpdate.readCommand")(function* (
   return yield* spawner.string(ChildProcess.make(command, [...args], { cwd }));
 });
 
-function packageVersion(appAsarPath: string): string {
-  const manifest = JSON.parse(Asar.extractFile(appAsarPath, "package.json").toString("utf8")) as {
-    readonly version?: unknown;
-  };
-  if (typeof manifest.version !== "string" || manifest.version.length === 0) {
-    throw new LocalForkUpdateError({ reason: "Packaged app is missing its version." });
-  }
-  return manifest.version;
+function packageBuildMetadata(appAsarPath: string): {
+  readonly version: string;
+  readonly commitHash: string;
+} {
+  return parsePackagedBuildMetadata(Asar.extractFile(appAsarPath, "package.json").toString("utf8"));
 }
 
 export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(function* () {
@@ -348,6 +457,7 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   const installRoot = path.join(localAppData, "T3CodeLocalFork");
   const nativeRoot = path.join(installRoot, "native");
   const currentBuild = path.join(nativeRoot, "win-unpacked");
+  const currentAppAsar = path.join(currentBuild, "resources", "app.asar");
   const currentServerAsar = path.join(currentBuild, "resources", "server.asar");
   const currentExecutable = path.join(currentBuild, "T3 Code (Nightly).exe");
   if (!(yield* fs.exists(currentExecutable))) {
@@ -371,35 +481,106 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     ["status", "--porcelain", "--untracked-files=no"],
     repoRoot,
   );
+  const currentBuildMetadata = packageBuildMetadata(currentAppAsar);
+  const installedBuildCommit = (yield* readCommand(
+    "git",
+    ["rev-parse", "--verify", `${currentBuildMetadata.commitHash}^{commit}`],
+    repoRoot,
+  )).trim();
+  const resourceMonitorTarget = resolveResourceMonitorRustTargets("win", "x64")[0]!;
+  const resourceMonitorName = resourceMonitorExecutableName("win");
+  const installedResourceMonitor = path.join(
+    currentBuild,
+    "resources",
+    "resource-monitor",
+    resourceMonitorName,
+  );
+  const cachedResourceMonitor = path.join(
+    repoRoot,
+    "native",
+    "resource-monitor",
+    "target",
+    resourceMonitorTarget,
+    "release",
+    resourceMonitorName,
+  );
+  if (!(yield* fs.exists(installedResourceMonitor)) || !(yield* fs.exists(cachedResourceMonitor))) {
+    return yield* new LocalForkUpdateError({
+      reason: "The installed or cached Windows resource-monitor binary is missing.",
+    });
+  }
+  const resourceMonitorBinaryMatchesInstalled = resourceMonitorBinariesMatch(
+    yield* fs.readFile(installedResourceMonitor),
+    yield* fs.readFile(cachedResourceMonitor),
+  );
   const initialPreflightError = validateForkUpdatePreflight({
     branch,
     hasTrackedChanges: status.trim().length > 0,
     resourceMonitorChanged: false,
+    resourceMonitorBinaryMatchesInstalled,
   });
   if (initialPreflightError) {
     return yield* new LocalForkUpdateError({ reason: initialPreflightError });
   }
   const head = (yield* readCommand("git", ["rev-parse", "--verify", "HEAD"], repoRoot)).trim();
   yield* runCommand("git", ["fetch", "upstream", "main:refs/remotes/upstream/main"], repoRoot);
-  const resourceMonitorChanged =
+  const resourceMonitorChangedSinceInstalledBuild =
     (yield* readCommand(
       "git",
-      ["diff", "--name-only", head, "upstream/main", "--", "native/resource-monitor"],
+      ["diff", "--name-only", installedBuildCommit, "HEAD", "--", "native/resource-monitor"],
+      repoRoot,
+    )).trim().length > 0 ||
+    (yield* readCommand(
+      "git",
+      [
+        "diff",
+        "--name-only",
+        installedBuildCommit,
+        "upstream/main",
+        "--",
+        "native/resource-monitor",
+      ],
       repoRoot,
     )).trim().length > 0;
   const updatePreflightError = validateForkUpdatePreflight({
     branch,
     hasTrackedChanges: status.trim().length > 0,
-    resourceMonitorChanged,
+    resourceMonitorChanged: resourceMonitorChangedSinceInstalledBuild,
+    resourceMonitorBinaryMatchesInstalled,
   });
   if (updatePreflightError) {
     return yield* new LocalForkUpdateError({ reason: updatePreflightError });
   }
 
   const publicConfig = readAsarPublicConfig(currentServerAsar);
+  if (!serverBundleMatchesPublicConfig(publicConfig, readAsarServerBundle(currentServerAsar))) {
+    return yield* new LocalForkUpdateError({
+      reason: "Installed server Connect settings differ from its packaged web configuration.",
+    });
+  }
+  const dependencyManifestPaths = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
+  const incomingDependencyChanges = (yield* readCommand(
+    "git",
+    ["diff", "--name-only", head, "upstream/main", "--", ...dependencyManifestPaths],
+    repoRoot,
+  )).trim();
+  const dependencyInstallMarker = path.join(nativeRoot, ".local-fork-dependencies-install-pending");
+  let dependencyInstallPending = yield* fs.exists(dependencyInstallMarker);
+  if (dependencyInstallPending) {
+    const marker = yield* fs.readFileString(dependencyInstallMarker);
+    if (marker !== "pending\n") {
+      return yield* new LocalForkUpdateError({
+        reason: `Unrecognized dependency-install marker; preserve it for inspection: ${dependencyInstallMarker}`,
+      });
+    }
+  } else if (shouldInstallDependencies(incomingDependencyChanges, false)) {
+    yield* fs.writeFileString(dependencyInstallMarker, "pending\n");
+    dependencyInstallPending = true;
+  }
+
   const oldHead = head;
   const merge = yield* Effect.exit(
-    runCommand("git", ["merge", "--no-edit", "upstream/main"], repoRoot),
+    runCommand("git", ["merge", "--no-edit", "--no-overwrite-ignore", "upstream/main"], repoRoot),
   );
   if (merge._tag === "Failure") {
     yield* runCommand("git", ["merge", "--abort"], repoRoot);
@@ -410,21 +591,14 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
 
   const changedPaths = (yield* readCommand(
     "git",
-    [
-      "diff",
-      "--name-only",
-      oldHead,
-      "HEAD",
-      "--",
-      "package.json",
-      "pnpm-lock.yaml",
-      "pnpm-workspace.yaml",
-    ],
+    ["diff", "--name-only", oldHead, "HEAD", "--", ...dependencyManifestPaths],
     repoRoot,
   )).trim();
-  const dependenciesChanged = changedPaths
-    .split(/\r?\n/)
-    .some((file) => /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/.test(file));
+  const dependenciesChanged = shouldInstallDependencies(changedPaths, dependencyInstallPending);
+  if (dependenciesChanged && !dependencyInstallPending) {
+    yield* fs.writeFileString(dependencyInstallMarker, "pending\n");
+    dependencyInstallPending = true;
+  }
   const pathEnv = yield* Config.String("PATH").pipe(Config.withDefault(""));
   const buildTools = path.join(localAppData, "T3CodeLocalFork", "build-tools");
   const env = {
@@ -436,7 +610,14 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   const node = yield* HostProcess.ExecutablePath;
   if (dependenciesChanged) {
     yield* runCommand("vp.cmd", ["install", "--frozen-lockfile"], repoRoot, env);
+    yield* fs.remove(dependencyInstallMarker);
   }
+  yield* runCommand(
+    "vp.cmd",
+    ["run", "check:changed", oldHead, "--concurrency", "1"],
+    repoRoot,
+    env,
+  );
   yield* runCommand(
     "vp.cmd",
     ["run", "check:changed", "upstream/main", "--concurrency", "1"],
@@ -461,14 +642,7 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     node,
     [
       path.join(repoRoot, "scripts", "build-desktop-artifact.ts"),
-      "--platform",
-      "win",
-      "--target",
-      "dir",
-      "--arch",
-      "x64",
-      "--output-dir",
-      artifactsDir,
+      ...createForkUpdateBuildArguments(currentBuildMetadata.version, artifactsDir),
     ],
     repoRoot,
     {
@@ -488,12 +662,17 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
       reason: `Packager did not produce ${packagedExecutable}.`,
     });
   }
-  const nextVersion = packageVersion(packagedAppAsar);
+  const nextMetadata = packageBuildMetadata(packagedAppAsar);
+  if (nextMetadata.commitHash !== commit) {
+    return yield* new LocalForkUpdateError({
+      reason: "Packaged app source commit differs from the merged repository commit.",
+    });
+  }
   yield* validateWindowsPackagedPayload({
     stageDistDir: artifactsDir,
     appExecutableName: "T3 Code (Nightly).exe",
     targetArch: "x64",
-    appVersion: nextVersion,
+    appVersion: nextMetadata.version,
     verbose: false,
   }).pipe(
     Effect.provide(
@@ -505,6 +684,11 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   if (!publicConfigsMatch(publicConfig, readAsarPublicConfig(packagedServerAsar))) {
     return yield* new LocalForkUpdateError({
       reason: "Packaged Connect configuration differs from the installed fork.",
+    });
+  }
+  if (!serverBundleMatchesPublicConfig(publicConfig, readAsarServerBundle(packagedServerAsar))) {
+    return yield* new LocalForkUpdateError({
+      reason: "Packaged server Connect settings differ from the installed fork.",
     });
   }
   yield* runCommand(
