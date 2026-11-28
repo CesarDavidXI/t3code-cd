@@ -2733,6 +2733,9 @@ export function resolveDesktopRuntimeDependencies(
   );
 }
 
+// Fork builds pull updates from the fork's releases unless an env var overrides it.
+const DEFAULT_UPDATE_REPOSITORY = "CesarDavidXI/t3code-cd";
+
 export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig")(function* (
   updateChannel: "latest" | "nightly",
 ) {
@@ -2743,7 +2746,7 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
   const rawRepo = (
     Option.getOrUndefined(env.updateRepository)?.trim() ||
     Option.getOrUndefined(env.githubRepository)?.trim() ||
-    ""
+    DEFAULT_UPDATE_REPOSITORY
   ).trim();
   if (!rawRepo) return undefined;
 
