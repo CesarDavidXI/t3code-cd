@@ -44,6 +44,8 @@ import {
   resolveMacPasskeySigningConfiguration,
   resolveMergedStageDependencies,
   resolveBuildOptions,
+  resolveDesktopBuildIconAssets,
+  resolveDesktopWebAssetBrand,
   stageWslRuntimeArchive,
   ancestorNodeModulesPaths,
   copyDirectoryPreservingSymlinks,
@@ -79,6 +81,20 @@ const encodeModuleUrl = Schema.encodeEffect(Schema.fromJsonString(Schema.String)
 const decodePackageVersion = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
 );
+
+it("uses development branding only for an explicitly branded local build", () => {
+  const nightly = "0.1.14-nightly.20261127.5345";
+  assert.equal(
+    resolveDesktopBuildIconAssets(nightly, true).windowsIconIco,
+    "assets/dev/blueprint-windows.ico",
+  );
+  assert.equal(resolveDesktopWebAssetBrand(nightly, true), "development");
+  assert.equal(
+    resolveDesktopBuildIconAssets(nightly).windowsIconIco,
+    "assets/nightly/nightly-windows.ico",
+  );
+  assert.equal(resolveDesktopWebAssetBrand(nightly), "nightly");
+});
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
 
