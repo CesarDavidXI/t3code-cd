@@ -136,12 +136,23 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   const publishEnrichedSnapshot = Effect.fn("publishEnrichedSnapshot")(function* (
     generation: number,
     nextSnapshot: ServerProvider,
+    previousUsage: { current: ServerProvider["usageLimits"] },
   ) {
     const snapshotToPublish = yield* Ref.modify(snapshotStateRef, (state) => {
       if (state.enrichmentGeneration !== generation) {
         return [null, state] as const;
       }
       // Enrichment must not revert usage updates newer than its input snapshot.
+      const usageLimits =
+        state.snapshot.usageLimits === previousUsage.current
+          ? resolveUsageLimitsAfterProbe({
+              published: state.snapshot.usageLimits,
+              probed: nextSnapshot.usageLimits ?? state.snapshot.usageLimits,
+            })
+          : state.snapshot.usageLimits;
+      if (state.snapshot.usageLimits === previousUsage.current) {
+        previousUsage.current = usageLimits;
+      }
       const merged = withUsageLimits(
         state.usageAuthLabel === undefined
           ? nextSnapshot
@@ -149,7 +160,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
               ...nextSnapshot,
               auth: { ...nextSnapshot.auth, label: state.usageAuthLabel ?? undefined },
             },
-        state.snapshot.usageLimits,
+        usageLimits,
       );
       if (Equal.equals(state.snapshot, merged)) {
         return [null, state] as const;
@@ -176,12 +187,14 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
       return;
     }
 
+    const previousUsage = { current: snapshot.usageLimits };
     const fiber = yield* input
       .enrichSnapshot({
         settings,
         snapshot,
         getSnapshot: Ref.get(snapshotStateRef).pipe(Effect.map((state) => state.snapshot)),
-        publishSnapshot: (nextSnapshot) => publishEnrichedSnapshot(generation, nextSnapshot),
+        publishSnapshot: (nextSnapshot) =>
+          publishEnrichedSnapshot(generation, nextSnapshot, previousUsage),
       })
       .pipe(Effect.ignoreCause({ log: true }), Effect.forkIn(scope));
 

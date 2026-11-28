@@ -702,6 +702,44 @@ describe("makeManagedServerProvider", () => {
     ).pipe(Effect.provide(layerAlwaysRunTest)),
   );
 
+  it.effect("publishes enriched usage without overwriting concurrent live usage", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const enrichments =
+          yield* Queue.unbounded<(snapshot: ServerProvider) => Effect.Effect<void>>();
+        const provider = yield* makeManagedServerProvider<TestSettings>({
+          resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
+          getSettings: Effect.succeed({ enabled: true }),
+          streamSettings: Stream.empty,
+          haveSettingsChanged: (previous, next) => previous.enabled !== next.enabled,
+          initialSnapshot: () => Effect.succeed(initialSnapshot),
+          checkProvider: Effect.succeed(refreshedSnapshot),
+          enrichSnapshot: ({ publishSnapshot }) => Queue.offer(enrichments, publishSnapshot),
+          refreshInterval: "1 hour",
+        });
+        const publish = yield* Queue.take(enrichments);
+        const limits = {
+          checkedAt: "2026-04-10T00:00:02.000Z",
+          windows: [{ id: "premium", kind: "monthly", label: "Premium", usedPercent: 25 }],
+        } as const;
+        yield* publish({ ...enrichedSnapshot, usageLimits: limits });
+        assert.deepStrictEqual((yield* provider.getSnapshot).usageLimits, limits);
+
+        const newerLimits = { ...limits, checkedAt: "2026-04-10T00:00:03.000Z" };
+        yield* publish({ ...enrichedSnapshot, usageLimits: newerLimits });
+        assert.deepStrictEqual((yield* provider.getSnapshot).usageLimits, newerLimits);
+
+        yield* provider.applyUsageLimits({
+          checkedAt: "2026-04-10T00:00:04.000Z",
+          complete: true,
+          windows: [{ id: "premium", kind: "monthly", label: "Premium", usedPercent: 50 }],
+        });
+        yield* publish({ ...enrichedSnapshot, usageLimits: newerLimits });
+        assert.strictEqual((yield* provider.getSnapshot).usageLimits?.windows[0]?.usedPercent, 50);
+      }),
+    ).pipe(Effect.provide(layerAlwaysRunTest)),
+  );
+
   it.effect("keeps a known update through a recheck of the same installed version", () =>
     Effect.scoped(
       Effect.gen(function* () {
