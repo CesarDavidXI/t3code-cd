@@ -187,160 +187,176 @@ describe("Copilot provider adapter", () => {
     ),
   );
 
-  it.effect("rejects pending approvals and late responses when a turn is interrupted", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const instanceId = ProviderInstanceId.make("copilot");
-        const threadId = ThreadId.make("copilot-interrupt-thread");
-        const providerSessionId = ProviderSessionId.make("copilot-interrupt-session");
-        const modelSelection = { instanceId, model: "default" };
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          cwd: "C:\\repo",
-        });
-        let permissionHandler: PermissionHandler | undefined;
-        let pendingPermission: Promise<unknown> | undefined;
-        const client = {
-          createSession: async (options: CreateSessionOptions) => {
-            permissionHandler = options.permissions?.onRequest;
-            return {
-              sessionId: options.sessionId!,
-              permissionModeResult: { success: true, mode: "manual" },
-              disconnect: async () => undefined,
-              setModel: async () => undefined,
-              abort: async () => undefined,
-              on: () => () => undefined,
-              sendAndWait: async () => {
-                pendingPermission = Promise.resolve(
-                  permissionHandler!(
-                    {
-                      kind: "shell",
-                      canOfferSessionApproval: false,
-                      commands: [],
-                      fullCommandText: "echo guarded",
-                      hasWriteFileRedirection: false,
-                      intention: "test approval interruption",
-                      possiblePaths: [],
-                      possibleUrls: [],
-                    },
-                    { sessionId: options.sessionId!, requestId: "native-approval" },
-                  ),
-                );
-                await pendingPermission;
-                return { data: { content: "" } };
-              },
-            };
-          },
-        } as unknown as CopilotClient;
-        const adapter = yield* makeCopilotAdapterV2({
-          instanceId,
-          client,
-          getModels: () => [],
-        });
-        const runtime = yield* adapter.openSession({
-          threadId,
-          providerSessionId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const providerThread = yield* runtime.ensureThread({
-          threadId,
-          modelSelection,
-          runtimePolicy,
-        });
-        const requestOrTerminalEvent = yield* Effect.forkScoped(
-          Stream.runHead(
-            Stream.filter(
-              runtime.events,
-              (event) => event.type === "runtime_request.updated" || event.type === "turn.terminal",
-            ),
-          ),
-        );
-        const now = yield* DateTime.now;
-
-        yield* runtime.startTurn({
-          appThread: {
-            createdBy: "user",
-            creationSource: "web",
-            id: threadId,
-            projectId: ProjectId.make("project:copilot-interrupt"),
-            title: "Copilot interrupt test",
-            providerInstanceId: instanceId,
-            modelSelection,
-            runtimeMode: runtimePolicy.runtimeMode,
+  it.effect.each(["resolve", "reject"] as const)(
+    "rejects pending approvals and reports interruption when the SDK turn %ss",
+    (settlement) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const instanceId = ProviderInstanceId.make("copilot");
+          const threadId = ThreadId.make("copilot-interrupt-thread");
+          const providerSessionId = ProviderSessionId.make("copilot-interrupt-session");
+          const modelSelection = { instanceId, model: "default" };
+          const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimeMode: "full-access",
             interactionMode: "default",
-            branch: null,
-            worktreePath: null,
-            activeProviderThreadId: providerThread.id,
-            lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
-            forkedFrom: null,
-            createdAt: now,
-            updatedAt: now,
-            archivedAt: null,
-            settledOverride: null,
-            settledAt: null,
-            lastVisitedAt: null,
-            deletedAt: null,
-          },
-          threadId,
-          runId: RunId.make("run:copilot-interrupt"),
-          runOrdinal: 1,
-          providerTurnOrdinal: 1,
-          attemptId: RunAttemptId.make("attempt:copilot-interrupt"),
-          rootNodeId: NodeId.make("node:copilot-interrupt"),
-          providerThread,
-          message: {
-            createdBy: "user",
-            creationSource: "web",
-            messageId: MessageId.make("message:copilot-interrupt"),
-            text: "Request approval",
-            attachments: [],
-          },
-          modelSelection,
-          runtimePolicy,
-        });
-
-        const firstEvent = Option.getOrThrow(yield* Fiber.join(requestOrTerminalEvent));
-        expect(firstEvent.type).toBe("runtime_request.updated");
-        if (firstEvent.type !== "runtime_request.updated") return;
-        const { id: requestId, providerTurnId } = firstEvent.runtimeRequest;
-        expect(providerTurnId).not.toBeNull();
-        const resolvedEvent = yield* Effect.forkScoped(
-          Stream.runHead(
-            Stream.filter(
-              runtime.events,
-              (
-                event,
-              ): event is Extract<
-                ProviderAdapter.ProviderAdapterV2Event,
-                { readonly type: "runtime_request.updated" }
-              > =>
-                event.type === "runtime_request.updated" &&
-                event.runtimeRequest.id === requestId &&
-                event.runtimeRequest.status === "resolved",
+            cwd: "C:\\repo",
+          });
+          let permissionHandler: PermissionHandler | undefined;
+          let pendingPermission: Promise<unknown> | undefined;
+          const client = {
+            createSession: async (options: CreateSessionOptions) => {
+              permissionHandler = options.permissions?.onRequest;
+              return {
+                sessionId: options.sessionId!,
+                permissionModeResult: { success: true, mode: "manual" },
+                disconnect: async () => undefined,
+                setModel: async () => undefined,
+                abort: async () => undefined,
+                on: () => () => undefined,
+                sendAndWait: async () => {
+                  pendingPermission = Promise.resolve(
+                    permissionHandler!(
+                      {
+                        kind: "shell",
+                        canOfferSessionApproval: false,
+                        commands: [],
+                        fullCommandText: "echo guarded",
+                        hasWriteFileRedirection: false,
+                        intention: "test approval interruption",
+                        possiblePaths: [],
+                        possibleUrls: [],
+                      },
+                      { sessionId: options.sessionId!, requestId: "native-approval" },
+                    ),
+                  );
+                  await pendingPermission;
+                  if (settlement === "reject") throw new Error("SDK turn aborted");
+                  return { data: { content: "" } };
+                },
+              };
+            },
+          } as unknown as CopilotClient;
+          const adapter = yield* makeCopilotAdapterV2({
+            instanceId,
+            client,
+            getModels: () => [],
+          });
+          const runtime = yield* adapter.openSession({
+            threadId,
+            providerSessionId,
+            modelSelection,
+            runtimePolicy,
+          });
+          const providerThread = yield* runtime.ensureThread({
+            threadId,
+            modelSelection,
+            runtimePolicy,
+          });
+          const requestOrTerminalEvent = yield* Effect.forkScoped(
+            Stream.runHead(
+              Stream.filter(
+                runtime.events,
+                (event) =>
+                  event.type === "runtime_request.updated" || event.type === "turn.terminal",
+              ),
             ),
-          ),
-        );
+          );
+          const now = yield* DateTime.now;
 
-        yield* runtime.interruptTurn({ providerThread, providerTurnId: providerTurnId! });
+          yield* runtime.startTurn({
+            appThread: {
+              createdBy: "user",
+              creationSource: "web",
+              id: threadId,
+              projectId: ProjectId.make("project:copilot-interrupt"),
+              title: "Copilot interrupt test",
+              providerInstanceId: instanceId,
+              modelSelection,
+              runtimeMode: runtimePolicy.runtimeMode,
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              activeProviderThreadId: providerThread.id,
+              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+              forkedFrom: null,
+              createdAt: now,
+              updatedAt: now,
+              archivedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+              deletedAt: null,
+            },
+            threadId,
+            runId: RunId.make("run:copilot-interrupt"),
+            runOrdinal: 1,
+            providerTurnOrdinal: 1,
+            attemptId: RunAttemptId.make("attempt:copilot-interrupt"),
+            rootNodeId: NodeId.make("node:copilot-interrupt"),
+            providerThread,
+            message: {
+              createdBy: "user",
+              creationSource: "web",
+              messageId: MessageId.make("message:copilot-interrupt"),
+              text: "Request approval",
+              attachments: [],
+            },
+            modelSelection,
+            runtimePolicy,
+          });
 
-        const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
-        expect(snapshot.runtimeRequests).toMatchObject([
-          { id: requestId, status: "resolved", decision: "decline" },
-        ]);
-        const resolvedUpdate = Option.getOrThrow(yield* Fiber.join(resolvedEvent));
-        expect(resolvedUpdate.runtimeRequest.decision).toBe("decline");
-        expect(pendingPermission).toBeDefined();
-        expect(yield* Effect.promise(() => pendingPermission!)).toEqual({ kind: "reject" });
-        const responseError = yield* Effect.flip(
-          runtime.respondToRuntimeRequest({ requestId, decision: "accept" }),
-        );
-        expect(responseError).toBeInstanceOf(
-          ProviderAdapter.ProviderAdapterRuntimeRequestResponseError,
-        );
-      }).pipe(Effect.provide(IdAllocator.layer)),
-    ),
+          const firstEvent = Option.getOrThrow(yield* Fiber.join(requestOrTerminalEvent));
+          expect(firstEvent.type).toBe("runtime_request.updated");
+          if (firstEvent.type !== "runtime_request.updated") return;
+          const { id: requestId, providerTurnId } = firstEvent.runtimeRequest;
+          expect(providerTurnId).not.toBeNull();
+          const settlementEvents = yield* Effect.forkScoped(
+            runtime.events.pipe(
+              Stream.filter(
+                (event) =>
+                  (event.type === "runtime_request.updated" &&
+                    event.runtimeRequest.id === requestId &&
+                    event.runtimeRequest.status === "resolved") ||
+                  (event.type === "provider_turn.updated" &&
+                    event.providerTurn.id === providerTurnId &&
+                    event.providerTurn.status !== "running") ||
+                  (event.type === "turn.terminal" && event.providerTurnId === providerTurnId),
+              ),
+              Stream.take(3),
+              Stream.runCollect,
+            ),
+          );
+
+          yield* runtime.interruptTurn({ providerThread, providerTurnId: providerTurnId! });
+
+          const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
+          expect(snapshot.runtimeRequests).toMatchObject([
+            { id: requestId, status: "resolved", decision: "decline" },
+          ]);
+          const updates = yield* Fiber.join(settlementEvents);
+          expect(updates).toContainEqual(
+            expect.objectContaining({
+              type: "turn.terminal",
+              status: "interrupted",
+              failure: null,
+            }),
+          );
+          expect(updates).toContainEqual(
+            expect.objectContaining({
+              type: "provider_turn.updated",
+              providerTurn: expect.objectContaining({ status: "interrupted" }),
+            }),
+          );
+          expect(pendingPermission).toBeDefined();
+          expect(yield* Effect.promise(() => pendingPermission!)).toEqual({ kind: "reject" });
+          const responseError = yield* Effect.flip(
+            runtime.respondToRuntimeRequest({ requestId, decision: "accept" }),
+          );
+          expect(responseError).toBeInstanceOf(
+            ProviderAdapter.ProviderAdapterRuntimeRequestResponseError,
+          );
+        }).pipe(Effect.provide(IdAllocator.layer)),
+      ),
   );
 
   it("reports missing Copilot sign-in without requesting a model catalog", async () => {

@@ -212,6 +212,7 @@ interface CopilotThreadState {
   activeTurn: {
     readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
     readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
+    interrupted: boolean;
   } | null;
   readonly messages: OrchestrationV2ConversationMessage[];
   readonly runtimeRequests: Map<
@@ -493,7 +494,8 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               completedAt: null,
               model: selectedModel,
             };
-            thread.activeTurn = { input: turnInput, providerTurnId };
+            const activeTurn = { input: turnInput, providerTurnId, interrupted: false };
+            thread.activeTurn = activeTurn;
             yield* emit({
               type: "provider_turn.updated",
               driver: COPILOT_PROVIDER,
@@ -517,7 +519,8 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
               Effect.matchEffect({
                 onFailure: Effect.fnUntraced(function* () {
                   const completedAt = yield* DateTime.now;
-                  thread.permissionBroker.close();
+                  if (thread.activeTurn === activeTurn) thread.permissionBroker.close();
+                  const status = activeTurn.interrupted ? "interrupted" : "failed";
                   yield* emit({
                     type: "provider_turn.updated",
                     driver: COPILOT_PROVIDER,
@@ -525,7 +528,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     providerTurn: {
                       ...providerTurn,
                       ...usage.snapshot(false),
-                      status: "failed",
+                      status,
                       completedAt,
                     },
                   });
@@ -535,17 +538,21 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     providerThreadId: thread.providerThread.id,
                     providerTurnId,
                     runOrdinal: turnInput.runOrdinal,
-                    failureItemOrdinal: turnInput.providerTurnOrdinal,
-                    status: "failed",
-                    failure: {
-                      class: "provider_error",
-                      message: "The GitHub Copilot turn failed.",
-                      code: null,
-                      retryable: null,
-                    },
+                    ...(status === "interrupted"
+                      ? { status, failure: null }
+                      : {
+                          status,
+                          failureItemOrdinal: turnInput.providerTurnOrdinal,
+                          failure: {
+                            class: "provider_error",
+                            message: "The GitHub Copilot turn failed.",
+                            code: null,
+                            retryable: null,
+                          },
+                        }),
                     threadDisposition: "reusable",
                   });
-                  thread.activeTurn = null;
+                  if (thread.activeTurn === activeTurn) thread.activeTurn = null;
                 }),
                 onSuccess: Effect.fnUntraced(function* (response) {
                   const completedAt = yield* DateTime.now;
@@ -601,6 +608,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                       turnItem,
                     });
                   }
+                  const status = activeTurn.interrupted ? "interrupted" : "completed";
                   yield* emit({
                     type: "provider_turn.updated",
                     driver: COPILOT_PROVIDER,
@@ -608,7 +616,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     providerTurn: {
                       ...providerTurn,
                       ...usage.snapshot(thread.activeTurn?.providerTurnId === providerTurnId),
-                      status: "completed",
+                      status,
                       completedAt,
                     },
                   });
@@ -618,11 +626,11 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     providerThreadId: thread.providerThread.id,
                     providerTurnId,
                     runOrdinal: turnInput.runOrdinal,
-                    status: "completed",
+                    status,
                     failure: null,
                     threadDisposition: "reusable",
                   });
-                  thread.activeTurn = null;
+                  if (thread.activeTurn === activeTurn) thread.activeTurn = null;
                 }),
               }),
             );
@@ -685,6 +693,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
           const thread = threads.get(providerThread.id);
           if (!thread || thread.activeTurn?.providerTurnId !== providerTurnId) return;
 
+          thread.activeTurn.interrupted = true;
           thread.activeTurn = null;
           const pendingRequests = [...thread.runtimeRequests.entries()].filter(
             ([, stored]) => stored.request.status === "pending",
