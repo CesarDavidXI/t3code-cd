@@ -74,6 +74,7 @@
       // CLI archive and desktop sidecar stage them from this manifest.
       "ignoreDependencies": [
         "@effect/platform-node-shared",
+        "@microsoft/copilot-sdk",
         "@t3tools/web",
         "ffi-rs",
         "transcribe-cpp",

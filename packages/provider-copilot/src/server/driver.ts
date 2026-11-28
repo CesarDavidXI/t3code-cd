@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -23,6 +24,7 @@ import { publishUsageLimits } from "@t3tools/provider-core/server/quotaSnapshot"
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { CopilotSettings } from "../settings.ts";
 import { COPILOT_PROVIDER, makeCopilotAdapterV2, mapCopilotModels } from "./adapter.ts";
+import { resolveUnpackedCopilotRuntime } from "./runtimePath.ts";
 import { probeCopilotQuota } from "./usage.ts";
 
 type CopilotCatalogClient = {
@@ -158,6 +160,15 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
     config,
   }) {
     const effectiveConfig = { ...config, enabled };
+    const hostEnv = yield* HostProcess.Environment;
+    if (!hostEnv.COPILOT_CLI_PATH) {
+      const runtime = resolveUnpackedCopilotRuntime({
+        platform: yield* HostProcess.Platform,
+        arch: yield* HostProcess.Architecture,
+      });
+      // The SDK's in-process transport reads the runtime location from the host env.
+      if (runtime) hostEnv.COPILOT_CLI_PATH = runtime;
+    }
     const client = yield* Effect.acquireRelease(
       Effect.sync(() => new CopilotClient({ mode: "coding-agent" })),
       (copilot) =>
