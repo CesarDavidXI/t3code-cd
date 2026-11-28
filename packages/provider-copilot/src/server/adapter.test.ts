@@ -186,7 +186,7 @@ describe("Copilot provider adapter", () => {
     ),
   );
 
-  it.effect.each(["resolve", "reject", "fail", "approve"] as const)(
+  it.effect.each(["resolve", "reject", "fail", "approve", "interrupt-delayed"] as const)(
     "settles pending approvals when the SDK turn %ss",
     (settlement) =>
       Effect.scoped(
@@ -205,6 +205,10 @@ describe("Copilot provider adapter", () => {
           let failTurn: (() => void) | undefined;
           const failure = new Promise<never>((_, reject) => {
             failTurn = () => reject(new Error("SDK turn failed"));
+          });
+          let finishAbortedTurn: (() => void) | undefined;
+          const delayedFinish = new Promise<void>((resolve) => {
+            finishAbortedTurn = resolve;
           });
           const client = {
             createSession: async (options: CreateSessionOptions) => {
@@ -234,6 +238,7 @@ describe("Copilot provider adapter", () => {
                   );
                   if (settlement === "fail") await failure;
                   await pendingPermission;
+                  if (settlement === "interrupt-delayed") await delayedFinish;
                   if (settlement === "reject") throw new Error("SDK turn aborted");
                   return { data: { content: "" } };
                 },
@@ -372,6 +377,17 @@ describe("Copilot provider adapter", () => {
             yield* runtime.respondToRuntimeRequest({ requestId, decision: "accept" });
           } else {
             yield* runtime.interruptTurn({ providerThread, providerTurnId: providerTurnId! });
+          }
+          if (settlement === "interrupt-delayed") {
+            const overlapping = yield* Effect.exit(
+              runtime.startTurn({
+                ...turnInput,
+                runId: RunId.make("run:after-interrupt"),
+                attemptId: RunAttemptId.make("attempt:after-interrupt"),
+              }),
+            );
+            expect(Exit.isFailure(overlapping)).toBe(true);
+            finishAbortedTurn!();
           }
 
           const updates = yield* Fiber.join(settlementEvents);

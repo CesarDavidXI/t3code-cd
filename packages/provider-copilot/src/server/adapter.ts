@@ -376,7 +376,13 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                   const activeTurn = currentThread?.activeTurn;
                   const nativeRequestId = invocation.requestId;
                   const kind = copilotRequestKind(request.kind);
-                  if (!currentThread || !activeTurn || !nativeRequestId || !kind) {
+                  if (
+                    !currentThread ||
+                    !activeTurn ||
+                    activeTurn.interrupted ||
+                    !nativeRequestId ||
+                    !kind
+                  ) {
                     return { kind: "reject" };
                   }
 
@@ -388,7 +394,9 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     }),
                   );
                   const requestAt = await runPromise(DateTime.now);
-                  if (currentThread.activeTurn !== activeTurn) return { kind: "reject" };
+                  if (currentThread.activeTurn !== activeTurn || activeTurn.interrupted) {
+                    return { kind: "reject" };
+                  }
                   const nodeId = idAllocator.derive.approvalNode({ requestId });
                   const itemId = idAllocator.derive.approvalTurnItem({ requestId });
                   const runtimeRequest: OrchestrationV2RuntimeRequest = {
@@ -706,7 +714,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     threadId: turnInput.threadId,
                     providerTurn: {
                       ...providerTurn,
-                      ...usage.snapshot(wasActive),
+                      ...usage.snapshot(wasActive && !activeTurn.interrupted),
                       status,
                       completedAt,
                     },
@@ -789,7 +797,6 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
           if (!thread || thread.activeTurn?.providerTurnId !== providerTurnId) return;
 
           thread.activeTurn.interrupted = true;
-          thread.activeTurn = null;
           yield* settlePendingApprovals(thread, providerTurnId);
 
           return yield* Effect.tryPromise({
@@ -826,6 +833,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                 !pending ||
                 !stored ||
                 pending.thread.activeTurn?.providerTurnId !== stored.request.providerTurnId ||
+                pending.thread.activeTurn.interrupted ||
                 !decision ||
                 !pending.thread.permissionBroker.respond(requestId, decision)
               ) {
