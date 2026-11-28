@@ -305,20 +305,24 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
           runtimeRequests: new Map(),
           permissionBroker: createCopilotPermissionBroker(),
         } as Omit<CopilotThreadState, "session"> & { session?: CopilotSession };
+        let threadState: CopilotThreadState | undefined;
 
         const sdkSession = yield* Effect.tryPromise({
-          try: () =>
-            options.client.createSession({
+          try: async () => {
+            const session = await options.client.createSession({
               ...buildCopilotSessionOptions(model, input.runtimePolicy.cwd ?? process.cwd()),
               ...(title ? { name: title } : {}),
               sessionId: nativeThreadId,
               permissions: {
                 mode: "manual",
                 onRequest: async (request, invocation) => {
-                  const activeTurn = state.activeTurn;
+                  const currentThread = threadState;
+                  const activeTurn = currentThread?.activeTurn;
                   const nativeRequestId = invocation.requestId;
                   const kind = copilotRequestKind(request.kind);
-                  if (!activeTurn || !nativeRequestId || !kind) return { kind: "reject" };
+                  if (!currentThread || !activeTurn || !nativeRequestId || !kind) {
+                    return { kind: "reject" };
+                  }
 
                   const requestId = await runPromise(
                     idAllocator.allocate.runtimeRequest({
@@ -328,6 +332,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                     }),
                   );
                   const requestAt = await runPromise(DateTime.now);
+                  if (currentThread.activeTurn !== activeTurn) return { kind: "reject" };
                   const nodeId = idAllocator.derive.approvalNode({ requestId });
                   const itemId = idAllocator.derive.approvalTurnItem({ requestId });
                   const runtimeRequest: OrchestrationV2RuntimeRequest = {
@@ -369,9 +374,9 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                       { decision: "decline", label: "Deny" },
                     ],
                   };
-                  state.runtimeRequests.set(requestId, { request: runtimeRequest, itemId });
-                  requests.set(requestId, { thread: state as CopilotThreadState, nativeRequestId });
-                  return state.permissionBroker.request({
+                  currentThread.runtimeRequests.set(requestId, { request: runtimeRequest, itemId });
+                  requests.set(requestId, { thread: currentThread, nativeRequestId });
+                  return currentThread.permissionBroker.request({
                     nativeRequestId,
                     runtimeRequestId: requestId,
                     permissionKind: request.kind,
@@ -391,7 +396,19 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
                   });
                 },
               },
-            }),
+            });
+            const permissionMode = session.permissionModeResult;
+            if (permissionMode?.success !== true || permissionMode.mode !== "manual") {
+              const modeError = new Error("The Copilot SDK did not activate manual permissions.");
+              try {
+                await session.disconnect();
+              } catch (disconnectCause) {
+                throw new AggregateError([modeError, disconnectCause], modeError.message);
+              }
+              throw modeError;
+            }
+            return session;
+          },
           catch: (cause) =>
             new ProviderAdapter.ProviderAdapterProtocolError({
               driver: COPILOT_PROVIDER,
@@ -400,6 +417,7 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
             }),
         });
         const completeState: CopilotThreadState = { ...state, session: sdkSession };
+        threadState = completeState;
         threads.set(providerThreadId, completeState);
         return completeState.providerThread;
       });
@@ -644,19 +662,46 @@ export const makeCopilotAdapterV2 = Effect.fn("makeCopilotAdapterV2")(function* 
             });
           },
         ),
-        interruptTurn: Effect.fn("CopilotAdapterV2.interruptTurn")(({ providerThread }) => {
+        interruptTurn: Effect.fn("CopilotAdapterV2.interruptTurn")(function* ({
+          providerThread,
+          providerTurnId,
+        }) {
           const thread = threads.get(providerThread.id);
-          return thread
-            ? Effect.tryPromise({
-                try: () => thread.session.abort(),
-                catch: (cause) =>
-                  new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: COPILOT_PROVIDER,
-                    detail: "Could not stop the Copilot turn.",
-                    cause,
-                  }),
-              })
-            : Effect.void;
+          if (!thread || thread.activeTurn?.providerTurnId !== providerTurnId) return;
+
+          thread.activeTurn = null;
+          const pendingRequests = [...thread.runtimeRequests.entries()].filter(
+            ([, stored]) => stored.request.status === "pending",
+          );
+          for (const [requestId] of pendingRequests) requests.delete(requestId);
+          thread.permissionBroker.close();
+
+          const resolvedAt = yield* DateTime.now;
+          for (const [requestId, stored] of pendingRequests) {
+            const runtimeRequest = {
+              ...stored.request,
+              status: "resolved" as const,
+              decision: "decline" as const,
+              resolvedAt,
+            };
+            thread.runtimeRequests.set(requestId, { ...stored, request: runtimeRequest });
+            yield* emit({
+              type: "runtime_request.updated",
+              driver: COPILOT_PROVIDER,
+              threadId: thread.providerThread.appThreadId ?? undefined,
+              runtimeRequest,
+            });
+          }
+
+          return yield* Effect.tryPromise({
+            try: () => thread.session.abort(),
+            catch: (cause) =>
+              new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: COPILOT_PROVIDER,
+                detail: "Could not stop the Copilot turn.",
+                cause,
+              }),
+          });
         }),
         unloadThread: Effect.fn("CopilotAdapterV2.unloadThread")(({ providerThread }) => {
           const thread = threads.get(providerThread.id);
