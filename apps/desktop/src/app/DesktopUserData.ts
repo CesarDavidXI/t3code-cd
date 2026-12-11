@@ -36,12 +36,16 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     readonly appDataDirectory: string;
     readonly isDevelopment: boolean;
     readonly platform: NodeJS.Platform;
+    readonly profile?: string | undefined;
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const names = input.isDevelopment
       ? { current: "t3code-dev", legacy: "T3 Code (Dev)" }
-      : { current: "t3code-v2", legacy: "T3 Code (Alpha)" };
+      : {
+          current: input.profile ? `t3code-${input.profile}` : "t3code-v2",
+          legacy: "T3 Code (Alpha)",
+        };
     const destinationPath = path.join(input.appDataDirectory, names.current);
     const legacyPath = path.join(input.appDataDirectory, names.legacy);
     const inspect = (resourcePath: string) =>
@@ -57,6 +61,8 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     }
     // Chromium databases require their own profile for each running version.
     if (input.platform !== "win32") return destinationPath;
+    // Named profiles start clean so they never inherit the stock app's safeStorage keys.
+    if (input.profile) return destinationPath;
     const destinationState = path.join(destinationPath, "Local State");
     if (yield* inspect(destinationState)) return destinationPath;
     const legacyState = path.join(legacyPath, "Local State");

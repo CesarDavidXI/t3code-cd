@@ -3237,7 +3237,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "no computador que abriu esta página"]
+      "c": [
+        " ",
+        "no computador que abriu esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3249,7 +3252,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quem executar recebe este acesso"]
+      "c": [
+        " ",
+        "· quem executar recebe este acesso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -12088,7 +12094,6 @@
   "9c73aa0c2e2b4e7d": "Escolher atalho",
   "300a948f90c4d75c": "Voltar",
   "2a50e229df85d553": "Avançar",
-  "8aa6404c8018ea67": "Início do T3 Code",
   "8e9626aa27cb188a": "Issues",
   "9d2fc1003e82feb1": "Uso",
   "20283eb1dd6119f9": "{count, plural, one {{count} anexo} other {{count} anexos}}",
@@ -13056,5 +13061,12 @@
   "b7f3b25aa4728015": "(parcial)",
   "17554cfe5cad2ded": "Tokens de entrada",
   "8435cf543bf90afc": "Tokens de saída",
-  "76d4b51d0433f30e": "Altere o token de ambiente do provedor para usar outra conta."
+  "76d4b51d0433f30e": "Altere o token de ambiente do provedor para usar outra conta.",
+  "6a05ab2b17a6c904": "Switch to Work profile",
+  "c5b2d700883d451f": "Switch to Personal profile",
+  "67508b5a9a7db096": "Profile",
+  "f0ee5a082eef5209": "Open or focus the selected profile in its own window.",
+  "48cbd77fffac4713": "Work",
+  "bcdd5a1286c75b62": "{app} home",
+  "2713e2918ae87fcc": "Work"
 }

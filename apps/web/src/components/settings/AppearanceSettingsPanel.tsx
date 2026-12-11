@@ -20,6 +20,8 @@ import {
   type SidebarStageBackdropVariant,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
+import { APP_PROFILE } from "../../branding";
+import { canSwitchDesktopProfile, switchDesktopProfile } from "../../desktopProfile";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
@@ -344,6 +346,32 @@ export function AppearanceSettingsPanel() {
           }
         />
         <ThreadDetailsItemsRow />
+        {canSwitchDesktopProfile() ? (
+          <SettingsRow
+            title={gt("Profile")}
+            description={gt("Open or focus the selected profile in its own window.")}
+            control={
+              <div className="w-full sm:w-40">
+                <Select
+                  value={APP_PROFILE ?? "personal"}
+                  onValueChange={(value) => {
+                    if (value === "personal" || value === "work") void switchDesktopProfile(value);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt("Profile")}>
+                    <SelectValue>
+                      {(APP_PROFILE ?? "personal") === "work" ? gt("Work") : gt("Personal")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup align="end" alignItemWithTrigger={false}>
+                    <SelectItem value="personal">{gt("Personal")}</SelectItem>
+                    <SelectItem value="work">{gt("Work")}</SelectItem>
+                  </SelectPopup>
+                </Select>
+              </div>
+            }
+          />
+        ) : null}
         <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt(

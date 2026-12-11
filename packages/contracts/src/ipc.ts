@@ -91,7 +91,7 @@ export type DesktopUpdateStatus =
 export type DesktopRuntimeArch = "arm64" | "x64" | "other";
 export type DesktopTheme = "light" | "dark" | "system";
 export type DesktopUpdateChannel = "latest" | "nightly";
-export type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Nightly";
+export type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Fork" | "Nightly";
 
 export const DesktopUpdateStatusSchema = Schema.Literals([
   "disabled",
@@ -106,18 +106,40 @@ export const DesktopUpdateStatusSchema = Schema.Literals([
 export const DesktopRuntimeArchSchema = Schema.Literals(["arm64", "x64", "other"]);
 export const DesktopThemeSchema = Schema.Literals(["light", "dark", "system"]);
 export const DesktopUpdateChannelSchema = Schema.Literals(["latest", "nightly"]);
-export const DesktopAppStageLabelSchema = Schema.Literals(["Alpha", "Beta", "Dev", "Nightly"]);
+export const DesktopAppStageLabelSchema = Schema.Literals([
+  "Alpha",
+  "Beta",
+  "Dev",
+  "Fork",
+  "Nightly",
+]);
+
+export const DESKTOP_PROFILE_IDS = ["personal", "work"] as const;
+export const DesktopProfileIdSchema = Schema.Literals(DESKTOP_PROFILE_IDS);
+export type DesktopProfileId = typeof DesktopProfileIdSchema.Type;
+
+export interface DesktopProfileSwitchResult {
+  readonly switched: boolean;
+  readonly profile: DesktopProfileId;
+}
+
+export const DesktopProfileSwitchResultSchema = Schema.Struct({
+  switched: Schema.Boolean,
+  profile: DesktopProfileIdSchema,
+});
 
 export interface DesktopAppBranding {
   baseName: string;
   stageLabel: DesktopAppStageLabel;
   displayName: string;
+  profile?: DesktopProfileId | undefined;
 }
 
 export const DesktopAppBrandingSchema = Schema.Struct({
   baseName: Schema.String,
   stageLabel: DesktopAppStageLabelSchema,
   displayName: Schema.String,
+  profile: Schema.optional(DesktopProfileIdSchema),
 });
 
 export const DesktopSnapShotMode = Schema.Literals(["direct", "portal", "unavailable"]);
@@ -1111,6 +1133,7 @@ export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
+  switchProfile?: (profile: DesktopProfileId) => Promise<DesktopProfileSwitchResult>;
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
   /** `null` until the desktop host has read the login shell's environment; ask again later. */
   getRelayTelemetryEnabled: () => boolean | null;
