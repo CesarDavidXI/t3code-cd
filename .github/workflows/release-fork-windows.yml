@@ -88,5 +88,5 @@ jobs:
           gh release create "${{ steps.meta.outputs.tag }}" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "T3 Code ${{ steps.meta.outputs.version }}" \
+            --title "C3 Code ${{ steps.meta.outputs.version }}" \
             --generate-notes

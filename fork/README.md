@@ -1,0 +1,48 @@
+# C3 Code (Local Fork)
+
+C3 Code is a local fork of T3 Code with distinct blueprint-blue branding and an in-app **Personal / Work** profile switcher.
+
+## Why It Exists
+
+- **Distinct visual identity:** Uses the blueprint blue icon, `C3 Code` app/product name, and `com.t3tools.c3code` AppUserModelId so it is unmistakably distinct from stock T3 Code and installs under `%LOCALAPPDATA%\Programs\C3 Code` (or `%LOCALAPPDATA%\T3CodeLocalFork`).
+- **Shared T3 directory names for Personal:** Keeps `~/.t3` and `%APPDATA%\t3code-v2` for the default **Personal** profile so existing personal workspaces work out of the box and Linked Environments stay compatible with stock T3 Code.
+- **Isolated Work profile:** Switching to **Work** opens or focuses a concurrent window on `~/.t3-work` and `%APPDATA%\t3code-work` (skipping stock `Local State` safeStorage copy) without restarting or interrupting running agents in Personal, keeping work workspaces and Linked Environments isolated.
+
+## Profiles & Paths
+
+| Profile                         | State Dir             | Electron `userData` (Windows) | AppUserModelId            | Display Name     |
+| ------------------------------- | --------------------- | ----------------------------- | ------------------------- | ---------------- |
+| **Personal** (default)          | `~/.t3/userdata`      | `%APPDATA%\t3code-v2`         | `com.t3tools.c3code`      | `C3 Code`        |
+| **Work**                        | `~/.t3-work/userdata` | `%APPDATA%\t3code-work`       | `com.t3tools.c3code.work` | `C3 Code (Work)` |
+| **Dev** (`VITE_DEV_SERVER_URL`) | `~/.t3/dev`           | `%APPDATA%\t3code-dev`        | `com.t3tools.t3code.dev`  | `C3 Code`        |
+
+- **Active profile marker:** `%APPDATA%\t3code-active-profile` (deleted for Personal, contains `work` for Work). It sits beside profile folders because Electron locks `userData` before app services start.
+- **Env override:** `T3CODE_PROFILE=work` forces a profile for a launch. In-app switching writes `t3code-active-profile` and spawns a detached peer instance with `T3CODE_PROFILE=<target>` (if that profile is already running, Electron's per-`userData` single-instance lock focuses its window immediately without restarting).
+- **In-app switchers:**
+  - Sidebar footer (`SidebarProfileSwitcher`) + `Work` badge in the sidebar header when active.
+  - **Settings → Appearance → Profile**.
+  - **Command Palette:** `Switch to Work profile` / `Switch to Personal profile`.
+
+## Upstream PR Separation
+
+Fork-only identity is isolated from generic profile-switching logic so feature work can be submitted as bounded PRs to `upstream/main` (`pingdotgg/t3code`):
+
+- **Upstreamable (brand-agnostic) profile switching:**
+  - `packages/contracts/src/ipc.ts` — `DesktopProfileId`, `DesktopProfileSwitchResult`, `DesktopAppBranding.profile`, `DesktopBridge.switchProfile`.
+  - `apps/desktop/src/app/DesktopProfile.ts`, `DesktopUserData.ts`, `DesktopConfig.ts`, `DesktopStatePaths.ts`, `DesktopPreReadyPlatform.ts`.
+  - `apps/desktop/src/ipc/channels.ts`, `DesktopIpcHandlers.ts`, `methods/profile.ts`, `apps/desktop/src/preload.ts`.
+  - `apps/web/src/desktopProfile.ts`, `branding.ts`, `SidebarStageBackdrop.tsx`, `components/sidebar/SidebarChrome.tsx`, `components/sidebar/SidebarProfileSwitcher.tsx`, `components/settings/AppearanceSettingsPanel.tsx`, `components/CommandPalette.tsx`, and `apps/web/src/i18n/translations/*`.
+- **Fork-only (keep out of upstream PRs):**
+  - `apps/desktop/src/app/ForkBranding.ts` (and the 3 constants imported into `DesktopEnvironment.ts`).
+  - `apps/desktop/package.json` (`productName`), `apps/desktop/resources/installer.nsh`.
+  - `scripts/build-desktop-artifact.ts`, `scripts/local-fork-update.ts`, `scripts/verify-windows-desktop-artifact.ts`.
+  - `.github/workflows/release-fork-windows.yml` and `fork/`.
+
+## Local Windows Devspace
+
+- **Repository checkout:** `C:\Dev\projects\c3code` (with `origin` → `CesarDavidXI/t3code-cd` and `upstream` → `pingdotgg/t3code`).
+- **Local fork install root:** `%LOCALAPPDATA%\T3CodeLocalFork`
+  - `native\win-unpacked\` — active unpacked Windows build (`C3 Code.exe`).
+  - `Start C3 Code.ps1` / `Update C3 Code.ps1` — synced from `fork/windows/launch.ps1` and `fork/windows/update.ps1`.
+  - `build-tools\` — Corepack-shimmed `pnpm` for local packaging.
+- **Updating locally:** Run `fork/windows/update.ps1` (or `Update C3 Code.ps1`), then quit C3 Code from the tray and relaunch via `Start C3 Code.ps1` to swap in the staged build atomically.

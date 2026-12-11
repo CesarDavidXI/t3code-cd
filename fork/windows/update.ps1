@@ -1,5 +1,9 @@
 $ErrorActionPreference = 'Stop'
-$repoRoot = 'C:\Dev\t3code'
+$repoRoot = if (Test-Path -LiteralPath 'C:\Dev\projects\c3code' -PathType Container) {
+  'C:\Dev\projects\c3code'
+} else {
+  'C:\Dev\t3code'
+}
 $updater = Join-Path $repoRoot 'scripts\local-fork-update.ts'
 if (-not (Test-Path -LiteralPath $updater -PathType Leaf)) {
   throw "Local fork updater not found: $updater"

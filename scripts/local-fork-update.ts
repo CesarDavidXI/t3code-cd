@@ -413,11 +413,11 @@ const runCommand = Effect.fn("localForkUpdate.runCommand")(function* (
   env?: NodeJS.ProcessEnv,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const isCmd = command.endsWith(".cmd");
   const child = yield* spawner.spawn(
-    ChildProcess.make(command, [...args], {
+    ChildProcess.make(isCmd ? "cmd.exe" : command, isCmd ? ["/d", "/s", "/c", command, ...args] : [...args], {
       cwd,
       ...(env ? { env, extendEnv: true } : {}),
-      ...(command.endsWith(".cmd") ? { shell: true } : {}),
       stdout: "inherit",
       stderr: "inherit",
     }),
@@ -463,10 +463,21 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   const currentBuild = path.join(nativeRoot, "win-unpacked");
   const currentAppAsar = path.join(currentBuild, "resources", "app.asar");
   const currentServerAsar = path.join(currentBuild, "resources", "server.asar");
-  const currentExecutable = path.join(currentBuild, "T3 Code (Nightly).exe");
-  if (!(yield* fs.exists(currentExecutable))) {
+  const currentExecutableCandidates = [
+    path.join(currentBuild, "C3 Code.exe"),
+    path.join(currentBuild, "T3 Code (Nightly).exe"),
+    path.join(currentBuild, "T3 Code.exe"),
+  ];
+  let currentExecutableExists = false;
+  for (const candidate of currentExecutableCandidates) {
+    if (yield* fs.exists(candidate)) {
+      currentExecutableExists = true;
+      break;
+    }
+  }
+  if (!currentExecutableExists) {
     return yield* new LocalForkUpdateError({
-      reason: `Current fork build is missing: ${currentExecutable}`,
+      reason: `Current fork build is missing: ${currentExecutableCandidates[0]}`,
     });
   }
   const pending = (yield* fs.readDirectory(nativeRoot)).filter((name) =>
@@ -684,7 +695,7 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   );
 
   const packagedBuild = path.join(artifactsDir, "win-unpacked");
-  const packagedExecutable = path.join(packagedBuild, "T3 Code (Nightly).exe");
+  const packagedExecutable = path.join(packagedBuild, "C3 Code.exe");
   const packagedServerAsar = path.join(packagedBuild, "resources", "server.asar");
   const packagedAppAsar = path.join(packagedBuild, "resources", "app.asar");
   if (!(yield* fs.exists(packagedExecutable))) {
@@ -700,7 +711,7 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
   }
   yield* validateWindowsPackagedPayload({
     stageDistDir: artifactsDir,
-    appExecutableName: "T3 Code (Nightly).exe",
+    appExecutableName: "C3 Code.exe",
     targetArch: "x64",
     appVersion: nextMetadata.version,
     verbose: false,

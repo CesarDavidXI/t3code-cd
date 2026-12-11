@@ -19,7 +19,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       const makeBuild = (name: string, value: string) => {
         const directory = NodePath.join(native, name);
         NodeFS.mkdirSync(directory, { recursive: true });
-        NodeFS.writeFileSync(NodePath.join(directory, "T3 Code (Nightly).exe"), value);
+        NodeFS.writeFileSync(NodePath.join(directory, "C3 Code.exe"), value);
         return directory;
       };
       makeBuild("win-unpacked", "previous");
@@ -41,21 +41,19 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       const result = run();
       expect(result.status, result.stderr).toBe(0);
       expect(
-        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "C3 Code.exe"), "utf8"),
       ).toBe("new");
-      expect(NodeFS.readFileSync(NodePath.join(legacy, "T3 Code (Nightly).exe"), "utf8")).toBe(
-        "legacy",
-      );
+      expect(NodeFS.readFileSync(NodePath.join(legacy, "C3 Code.exe"), "utf8")).toBe("legacy");
       const backup = NodeFS.readdirSync(native).find((name) =>
         name.startsWith("win-unpacked-previous-"),
       );
       expect(backup).toBeDefined();
-      expect(
-        NodeFS.readFileSync(NodePath.join(native, backup!, "T3 Code (Nightly).exe"), "utf8"),
-      ).toBe("previous");
+      expect(NodeFS.readFileSync(NodePath.join(native, backup!, "C3 Code.exe"), "utf8")).toBe(
+        "previous",
+      );
       expect(run().status).toBe(0);
       expect(
-        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "C3 Code.exe"), "utf8"),
       ).toBe("new");
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
@@ -77,7 +75,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       ]) {
         const directory = NodePath.join(native, name);
         NodeFS.mkdirSync(directory, { recursive: true });
-        NodeFS.writeFileSync(NodePath.join(directory, "T3 Code (Nightly).exe"), name);
+        NodeFS.writeFileSync(NodePath.join(directory, "C3 Code.exe"), name);
         if (name !== "win-unpacked")
           NodeFS.writeFileSync(NodePath.join(directory, ".local-fork-ready"), "");
       }
@@ -88,7 +86,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       );
       expect(result.status).not.toBe(0);
       expect(
-        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "C3 Code.exe"), "utf8"),
       ).toBe("win-unpacked");
       expect(NodeFS.readdirSync(native)).toHaveLength(3);
     } finally {
@@ -108,7 +106,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       const candidate = NodePath.join(native, "win-unpacked-update-cccccccccccc");
       NodeFS.mkdirSync(current, { recursive: true });
       NodeFS.mkdirSync(candidate);
-      NodeFS.writeFileSync(NodePath.join(current, "T3 Code (Nightly).exe"), "previous");
+      NodeFS.writeFileSync(NodePath.join(current, "C3 Code.exe"), "previous");
       NodeFS.writeFileSync(NodePath.join(candidate, ".local-fork-ready"), "");
       const result = NodeChildProcess.spawnSync(
         "powershell.exe",
@@ -116,9 +114,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         { encoding: "utf8" },
       );
       expect(result.status).not.toBe(0);
-      expect(NodeFS.readFileSync(NodePath.join(current, "T3 Code (Nightly).exe"), "utf8")).toBe(
-        "previous",
-      );
+      expect(NodeFS.readFileSync(NodePath.join(current, "C3 Code.exe"), "utf8")).toBe("previous");
       expect(NodeFS.existsSync(candidate)).toBe(true);
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
@@ -139,7 +135,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       ] as const) {
         const directory = NodePath.join(native, name);
         NodeFS.mkdirSync(directory, { recursive: true });
-        NodeFS.writeFileSync(NodePath.join(directory, "T3 Code (Nightly).exe"), value);
+        NodeFS.writeFileSync(NodePath.join(directory, "C3 Code.exe"), value);
       }
       const result = NodeChildProcess.spawnSync(
         "powershell.exe",
@@ -148,13 +144,10 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       );
       expect(result.status, result.stderr).toBe(0);
       expect(
-        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "C3 Code.exe"), "utf8"),
       ).toBe("current");
       expect(
-        NodeFS.readFileSync(
-          NodePath.join(native, "win-unpacked-quota-fix", "T3 Code (Nightly).exe"),
-          "utf8",
-        ),
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked-quota-fix", "C3 Code.exe"), "utf8"),
       ).toBe("legacy");
       expect(NodeFS.readdirSync(native)).toEqual(["win-unpacked", "win-unpacked-quota-fix"]);
     } finally {
@@ -173,8 +166,8 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       const candidate = NodePath.join(root, "native", "win-unpacked-update-dddddddddddd");
       NodeFS.mkdirSync(current, { recursive: true });
       NodeFS.mkdirSync(candidate);
-      NodeFS.writeFileSync(NodePath.join(current, "T3 Code (Nightly).exe"), "previous");
-      NodeFS.writeFileSync(NodePath.join(candidate, "T3 Code (Nightly).exe"), "new");
+      NodeFS.writeFileSync(NodePath.join(current, "C3 Code.exe"), "previous");
+      NodeFS.writeFileSync(NodePath.join(candidate, "C3 Code.exe"), "new");
       NodeFS.writeFileSync(NodePath.join(candidate, ".local-fork-ready"), "");
       const script = `$lock = [System.IO.File]::Open('${NodePath.join(root, ".local-fork-launch.lock")}', 'OpenOrCreate', 'ReadWrite', 'None'); try { & powershell.exe -NoProfile -NonInteractive -File '${NodePath.join(root, "launch.ps1")}' -ApplyOnly; exit $LASTEXITCODE } finally { $lock.Dispose() }`;
       const result = NodeChildProcess.spawnSync(
@@ -183,9 +176,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         { encoding: "utf8" },
       );
       expect(result.status).not.toBe(0);
-      expect(NodeFS.readFileSync(NodePath.join(current, "T3 Code (Nightly).exe"), "utf8")).toBe(
-        "previous",
-      );
+      expect(NodeFS.readFileSync(NodePath.join(current, "C3 Code.exe"), "utf8")).toBe("previous");
       expect(NodeFS.existsSync(candidate)).toBe(true);
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
@@ -203,7 +194,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       const previousName = "win-unpacked-previous-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
       const previous = NodePath.join(native, previousName);
       NodeFS.mkdirSync(previous, { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(previous, "T3 Code (Nightly).exe"), "previous");
+      NodeFS.writeFileSync(NodePath.join(previous, "C3 Code.exe"), "previous");
       NodeFS.writeFileSync(
         NodePath.join(native, ".local-fork-activation-pending"),
         `${previousName}\n`,
@@ -215,7 +206,7 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       );
       expect(result.status, result.stderr).toBe(0);
       expect(
-        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "T3 Code (Nightly).exe"), "utf8"),
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "C3 Code.exe"), "utf8"),
       ).toBe("previous");
       expect(NodeFS.existsSync(NodePath.join(native, ".local-fork-activation-pending"))).toBe(
         false,

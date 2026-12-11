@@ -2,15 +2,24 @@ param([switch]$Check, [switch]$ApplyOnly)
 $ErrorActionPreference = 'Stop'
 $lock = [System.IO.File]::Open((Join-Path $PSScriptRoot '.local-fork-launch.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
+function Resolve-ForkExe([string]$dir) {
+  foreach ($name in @('C3 Code.exe', 'T3 Code (Nightly).exe', 'T3 Code.exe')) {
+    $candidate = Join-Path $dir $name
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+      return $candidate
+    }
+  }
+  return (Join-Path $dir 'C3 Code.exe')
+}
 $native = Join-Path $PSScriptRoot 'native'
 $forkBuild = Join-Path $native 'win-unpacked'
-$forkExe = Join-Path $forkBuild 'T3 Code (Nightly).exe'
+$forkExe = Resolve-ForkExe $forkBuild
 $activationMarker = Join-Path $native '.local-fork-activation-pending'
 $readyFile = '.local-fork-ready'
 $t3Profile = Join-Path $env:USERPROFILE '.t3'
 $desktopProfile = Join-Path $env:APPDATA 't3code-v2'
 $officialDir = Join-Path $env:LOCALAPPDATA 'Programs\t3code'
-$processes = @(Get-Process -Name 'T3 Code (Nightly)','T3 Code' -ErrorAction SilentlyContinue)
+$processes = @(Get-Process -Name 'C3 Code','T3 Code (Nightly)','T3 Code' -ErrorAction SilentlyContinue)
 $officialRunning = [bool]($processes | Where-Object { $_.Path -like "$officialDir\*" })
 $forkRunning = [bool]($processes | Where-Object { $_.Path -like "$forkBuild\*" })
 if (Test-Path -LiteralPath $activationMarker -PathType Leaf) {
@@ -28,11 +37,12 @@ if (Test-Path -LiteralPath $activationMarker -PathType Leaf) {
       throw 'Activation recovery marker is invalid; preserve the build directories and resolve it manually.'
     }
     $previousBuild = Join-Path $native $previousName
-    if (-not (Test-Path -LiteralPath (Join-Path $previousBuild 'T3 Code (Nightly).exe') -PathType Leaf)) {
+    if (-not (Test-Path -LiteralPath (Resolve-ForkExe $previousBuild) -PathType Leaf)) {
       throw "Activation recovery cannot find the previous executable: $previousBuild"
     }
     Move-Item -LiteralPath $previousBuild -Destination $forkBuild
     Remove-Item -LiteralPath $activationMarker
+    $forkExe = Resolve-ForkExe $forkBuild
   }
 }
 $candidates = @(Get-ChildItem -LiteralPath $native -Directory | Where-Object {
@@ -54,18 +64,18 @@ if ($Check) {
 if ($candidates.Count -gt 1) {
   throw 'Multiple fork updates are ready; preserve them and resolve the ambiguity before launching.'
 }
-if ($officialRunning -or ($forkRunning -and $candidates.Count -gt 0)) {
-  if ($ApplyOnly) { throw 'Quit the running T3 Code before applying an update.' }
+if ($forkRunning -and $candidates.Count -gt 0) {
+  if ($ApplyOnly) { throw 'Quit the running C3 Code before applying an update.' }
   Add-Type -AssemblyName System.Windows.Forms
   [void][System.Windows.Forms.MessageBox]::Show(
-    'Quit T3 Code from its Windows tray menu, then open T3 Code Local Fork again. Your existing threads and connections will be kept.',
-    'T3 Code Local Fork'
+    'Quit C3 Code from its Windows tray menu, then open C3 Code again. Your existing threads and connections will be kept.',
+    'C3 Code'
   )
   exit
 }
 $pending = if ($candidates.Count -eq 1) { $candidates[0].FullName } else { $null }
 if ($pending) {
-  if (-not (Test-Path -LiteralPath (Join-Path $pending 'T3 Code (Nightly).exe') -PathType Leaf)) {
+  if (-not (Test-Path -LiteralPath (Resolve-ForkExe $pending) -PathType Leaf)) {
     throw "Ready update is missing its executable: $pending"
   }
   if (-not (Test-Path -LiteralPath $forkExe -PathType Leaf)) {
@@ -88,12 +98,12 @@ if ($pending) {
     throw
   }
   Remove-Item -LiteralPath $activationMarker
+  $forkExe = Resolve-ForkExe $forkBuild
 }
 if ($ApplyOnly) { exit }
 if (-not (Test-Path -LiteralPath $forkExe -PathType Leaf)) {
   throw "Windows build missing: $forkExe"
 }
-$env:T3CODE_HOME = $t3Profile
 $env:T3CODE_DISABLE_AUTO_UPDATE = 'true'
 Remove-Item Env:T3CODE_PORT_OFFSET,Env:VITE_DEV_SERVER_URL -ErrorAction SilentlyContinue
 Start-Process -FilePath $forkExe -WorkingDirectory $forkBuild
