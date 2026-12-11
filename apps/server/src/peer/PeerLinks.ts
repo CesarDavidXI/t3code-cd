@@ -4,6 +4,7 @@ import {
   AuthMcpTokenError,
   EnvironmentHttpApi,
   EnvironmentId,
+  environmentProfilesMatch,
   type ExecutionEnvironmentDescriptor,
   type ExecutionEnvironmentCapabilities,
   MCP_PEER_LINK_SOFTWARE_ID,
@@ -269,7 +270,7 @@ const make = Effect.gen(function* () {
   const isOwnLoopback = yield* LoopbackHost;
   const localProfile = (yield* environment.getDescriptor).profile ?? "personal";
   const profileMatches = (peer: ExecutionEnvironmentDescriptor) =>
-    (peer.profile ?? "personal") === localProfile;
+    environmentProfilesMatch(localProfile, peer.profile);
   const profileError = () =>
     new PeerLinkError({
       reason: "incompatible",

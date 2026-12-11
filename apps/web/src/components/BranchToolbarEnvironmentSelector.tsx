@@ -10,15 +10,9 @@ import { T, useGT } from "gt-react";
 
 import { ADD_TO_MACHINE_LABEL_CLASS, type EnvironmentOption } from "./BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { WorkProfileBadge } from "./WorkProfileBadge";
 import { useComposerMenuProps } from "./chat/composerEventScope";
-import {
-  Select,
-  SelectGroup,
-  SelectGroupLabel,
-  SelectItem,
-  SelectPopup,
-  SelectValue,
-} from "./ui/select";
+import { Select, SelectGroup, SelectGroupLabel, SelectItem, SelectPopup } from "./ui/select";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 interface BranchToolbarEnvironmentSelectorProps {
@@ -77,7 +71,12 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           kind={activeEnvironment?.machine ?? "server"}
           className="size-3 shrink-0"
         />
-        <ComposerContextLabel>{activeEnvironment?.label ?? gt("Run on")}</ComposerContextLabel>
+        <ComposerContextLabel>
+          <span className="truncate">{activeEnvironment?.label ?? gt("Run on")}</span>
+          {!autoEnvironmentLabel && activeEnvironment?.profile === "work" ? (
+            <WorkProfileBadge />
+          ) : null}
+        </ComposerContextLabel>
       </span>
     );
     return (
@@ -126,7 +125,12 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           />
         )}
         <ComposerContextLabel>
-          <SelectValue />
+          <span className="truncate">
+            {autoEnvironmentLabel ?? activeEnvironment?.label ?? gt("Run on")}
+          </span>
+          {!autoEnvironmentLabel && activeEnvironment?.profile === "work" ? (
+            <WorkProfileBadge />
+          ) : null}
         </ComposerContextLabel>
       </SharedTooltipTrigger>
       <SelectPopup alignItemWithTrigger={false} {...composerFloatingLayerProps}>
@@ -155,7 +159,8 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             >
               <span className="inline-flex items-center gap-1.5">
                 <EnvironmentMachineIcon kind={env.machine} className="size-3" />
-                {env.label}
+                <span className="truncate">{env.label}</span>
+                {env.profile === "work" ? <WorkProfileBadge /> : null}
               </span>
             </SelectItem>
           ))}

@@ -38,6 +38,9 @@ export function useLogicalProjectEnvironments(
       label: environment?.label ?? environmentId,
       isPrimary: environmentId === primaryEnvironmentId,
       machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
+      ...(environment?.serverConfig?.environment.profile === undefined
+        ? {}
+        : { profile: environment.serverConfig.environment.profile }),
     });
   };
   if (scratchDraft) {

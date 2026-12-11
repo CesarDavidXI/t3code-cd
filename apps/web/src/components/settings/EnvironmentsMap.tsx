@@ -70,6 +70,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { accessConfig } from "../auth/ConnectAgentSurface";
 import { connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { WorkProfileBadge } from "../WorkProfileBadge";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -310,6 +311,7 @@ function useFleetGraph() {
     return {
       environmentId: environment.environmentId,
       label: environment.label,
+      profile: machineById.get(environment.environmentId)?.profile,
       machine: machineById.get(environment.environmentId)?.machine ?? null,
       phase: environment.connection.phase,
       enabled: environment.entry.enabled,
@@ -344,6 +346,7 @@ function useFleetGraph() {
       .map((machine) => ({
         environmentId: machine.environmentId,
         label: machine.label,
+        profile: machine.profile,
         machine: machine.machine,
         availability: connect.get(machine.environmentId)?.availability ?? "checking",
       })),
@@ -2101,7 +2104,13 @@ const FleetScene = memo(function FleetScene({
           return (
             <button
               key={node.id}
-              {...focusProps(target, rect, `${node.label}, ${state}`)}
+              {...focusProps(
+                target,
+                rect,
+                [node.label, node.profile === "work" ? gt("Work profile") : null, state]
+                  .filter(Boolean)
+                  .join(", "),
+              )}
               className={cn(
                 nodeClass(node.id),
                 "gap-1.5 rounded-md border border-dashed border-foreground/25 bg-card px-2 text-foreground/90 hover:border-foreground/50 hover:text-foreground",
@@ -2118,6 +2127,7 @@ const FleetScene = memo(function FleetScene({
                 )}
               />
               <span className="truncate text-2xs leading-none">{node.label}</span>
+              {node.profile === "work" ? <WorkProfileBadge /> : null}
             </button>
           );
         }
@@ -2129,10 +2139,18 @@ const FleetScene = memo(function FleetScene({
               {...focusProps(
                 target,
                 rect,
-                gt("{label}, on your T3 Connect account, not added to this app. {status}", {
-                  label: node.label,
-                  status: connectAvailabilityText(node.availability, gt),
-                }),
+                node.profile === "work"
+                  ? gt(
+                      "{label}, Work profile, on your T3 Connect account, not added to this app. {status}",
+                      {
+                        label: node.label,
+                        status: connectAvailabilityText(node.availability, gt),
+                      },
+                    )
+                  : gt("{label}, on your T3 Connect account, not added to this app. {status}", {
+                      label: node.label,
+                      status: connectAvailabilityText(node.availability, gt),
+                    }),
               )}
               className={cn(
                 nodeClass(node.id),
@@ -2141,8 +2159,11 @@ const FleetScene = memo(function FleetScene({
             >
               <CloudIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs leading-4 font-semibold text-foreground">
-                  {node.label}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="block min-w-0 truncate text-xs leading-4 font-semibold text-foreground">
+                    {node.label}
+                  </span>
+                  {node.profile === "work" ? <WorkProfileBadge /> : null}
                 </span>
                 <span className="block truncate text-2xs leading-4 text-muted-foreground">
                   {status}
@@ -2178,6 +2199,7 @@ const FleetScene = memo(function FleetScene({
                 rect,
                 [
                   node.label,
+                  node.profile === "work" ? gt("Work profile") : null,
                   spoken,
                   ...routes.map(
                     (edge) =>
@@ -2210,8 +2232,11 @@ const FleetScene = memo(function FleetScene({
                 />
               </span>
               <span className={cn("min-w-0 flex-1 pr-1.5", dimmed && "opacity-70")}>
-                <span className="line-clamp-2 text-xs leading-4 font-semibold [overflow-wrap:anywhere]">
-                  {node.label}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="line-clamp-2 text-xs leading-4 font-semibold [overflow-wrap:anywhere]">
+                    {node.label}
+                  </span>
+                  {node.profile === "work" ? <WorkProfileBadge /> : null}
                 </span>
                 <span
                   className={cn(

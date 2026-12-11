@@ -244,6 +244,13 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 
+export function environmentProfilesMatch(
+  left: ExecutionEnvironmentDescriptor["profile"],
+  right: ExecutionEnvironmentDescriptor["profile"],
+): boolean {
+  return (left ?? "personal") === (right ?? "personal");
+}
+
 export const RepositoryIdentityLocator = Schema.Struct({
   source: Schema.Literal("git-remote"),
   remoteName: TrimmedNonEmptyString,

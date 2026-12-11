@@ -6,8 +6,10 @@ import { linkBackOffer } from "@t3tools/client-runtime/link-batch";
 import { peerLinkHealth, type PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import {
   AuthMcpClientAccess,
+  environmentProfilesMatch,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ExecutionEnvironmentDescriptor,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
@@ -35,6 +37,7 @@ export interface FleetEnvironmentInput {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly machine: EnvironmentMachineKind | null;
+  readonly profile?: ExecutionEnvironmentDescriptor["profile"];
   readonly phase: EnvironmentConnectionPhase;
   /** Switched on in this client. A switched-off environment is saved but never dialled. */
   readonly enabled: boolean;
@@ -57,6 +60,7 @@ export interface FleetConnectMachineInput {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly machine: EnvironmentMachineKind | null;
+  readonly profile?: ExecutionEnvironmentDescriptor["profile"];
   readonly availability: "checking" | "online" | "offline" | "error";
 }
 
@@ -86,6 +90,7 @@ export type FleetNode =
       readonly kind: "environment";
       readonly environmentId: EnvironmentId;
       readonly label: string;
+      readonly profile?: ExecutionEnvironmentDescriptor["profile"];
       readonly machine: EnvironmentMachineKind | null;
       readonly phase: EnvironmentConnectionPhase;
       readonly enabled: boolean;
@@ -103,6 +108,7 @@ export type FleetNode =
       readonly kind: "connect";
       readonly environmentId: EnvironmentId;
       readonly label: string;
+      readonly profile?: ExecutionEnvironmentDescriptor["profile"];
       readonly machine: EnvironmentMachineKind | null;
       readonly availability: FleetConnectMachineInput["availability"];
     }
@@ -199,6 +205,7 @@ export function buildFleetGraph(input: {
       kind: "environment",
       environmentId: environment.environmentId,
       label: environment.label,
+      ...(environment.profile === undefined ? {} : { profile: environment.profile }),
       machine: environment.machine,
       phase: environment.phase,
       enabled: environment.enabled,
@@ -236,6 +243,7 @@ export function buildFleetGraph(input: {
       kind: "connect",
       environmentId: machine.environmentId,
       label: machine.label,
+      ...(machine.profile === undefined ? {} : { profile: machine.profile }),
       machine: machine.machine,
       availability: machine.availability,
     });
@@ -602,6 +610,7 @@ export type FleetLinkOffer =
       readonly reason:
         | "not-an-environment"
         | "same-machine"
+        | "different-profile"
         | "source-disconnected"
         | "source-off"
         | "source-forbidden";
@@ -645,6 +654,12 @@ export function fleetLinkOffer(
   if (source.id === target.id) return { kind: "unavailable", reason: "same-machine" };
   if (source.linking !== "ready") {
     return { kind: "unavailable", reason: `source-${source.linking}` as const };
+  }
+  if (
+    (target.kind === "environment" || target.kind === "connect") &&
+    !environmentProfilesMatch(source.profile, target.profile)
+  ) {
+    return { kind: "unavailable", reason: "different-profile" };
   }
   const renews = graph.edges.some(
     (edge) =>

@@ -268,6 +268,7 @@ export function SavedBackendListRow({
     <EnvironmentRow
       kind={machineKind}
       label={environment.label}
+      profile={environment.serverConfig?.environment.profile ?? lastDescriptor?.profile}
       dimmed={!enabled}
       subtitle={
         <span className="flex min-w-0 items-center gap-1">

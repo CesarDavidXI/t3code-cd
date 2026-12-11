@@ -35,7 +35,7 @@ describe("linkBatchCandidates", () => {
     ];
     const writable = new Set([id("ready"), id("linked"), id("offline"), id("loopback")]);
     expect(
-      linkBatchCandidates(machines, writable, "loaded").map(({ machine, blocked }) => [
+      linkBatchCandidates(machines, writable, "loaded", "personal").map(({ machine, blocked }) => [
         machine.label,
         blocked,
       ]),
@@ -54,7 +54,9 @@ describe("linkBatchCandidates", () => {
     const machines = [machine("ready"), machine("linked-but-unlisted")];
     const writable = new Set(machines.map((entry) => entry.environmentId));
     const blockedWhen = (query: Parameters<typeof linkListState>[0]) =>
-      linkBatchCandidates(machines, writable, linkListState(query)).map(({ blocked }) => blocked);
+      linkBatchCandidates(machines, writable, linkListState(query), "personal").map(
+        ({ blocked }) => blocked,
+      );
     expect(linkListState({ data: null, error: null })).toBe("loading");
     expect(linkListState({ data: null, error: "The environment request failed." })).toBe("failed");
     expect(blockedWhen({ data: null, error: null })).toEqual(["links_unknown", "links_unknown"]);
@@ -63,6 +65,28 @@ describe("linkBatchCandidates", () => {
       "links_unknown",
     ]);
     expect(blockedWhen({ data: { links: [] }, error: null })).toEqual([null, null]);
+  });
+
+  it("blocks known cross-profile targets even while the links list is loading", () => {
+    const machines = [machine("personal"), machine("work", { profile: "work" })];
+    const candidates = linkBatchCandidates(
+      machines,
+      new Set(machines.map((entry) => entry.environmentId)),
+      "loading",
+      "work",
+    );
+    expect(candidates.map(({ blocked }) => blocked)).toEqual([
+      "different_profile",
+      "links_unknown",
+    ]);
+    expect(
+      linkBatchCandidates(
+        machines,
+        new Set(machines.map((entry) => entry.environmentId)),
+        "loaded",
+        "personal",
+      ).map(({ blocked }) => blocked),
+    ).toEqual([null, "different_profile"]);
   });
 });
 

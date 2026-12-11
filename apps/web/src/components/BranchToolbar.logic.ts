@@ -2,6 +2,7 @@ import {
   GitCommandError,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ExecutionEnvironmentDescriptor,
   type VcsRef,
   type ProjectId,
   type WorktreeSubmodules,
@@ -34,6 +35,7 @@ export interface EnvironmentOption {
   label: string;
   isPrimary: boolean;
   machine: EnvironmentMachineKind;
+  profile?: ExecutionEnvironmentDescriptor["profile"];
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */

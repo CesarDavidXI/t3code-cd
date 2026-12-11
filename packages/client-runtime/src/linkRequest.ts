@@ -7,6 +7,7 @@ import {
   type PeerLinkRequestAnswerInput,
   type PeerLinkName,
   type PeerLinkSummary,
+  type ExecutionEnvironmentDescriptor,
   resolveEnvironmentMachineKind,
   type ServerConfig,
 } from "@t3tools/contracts";
@@ -81,6 +82,7 @@ export interface LinkableMachine {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly machine: EnvironmentMachineKind;
+  readonly profile?: ExecutionEnvironmentDescriptor["profile"];
   readonly connected: boolean;
   /** Found on the user's T3 Connect account rather than saved in this client. */
   readonly connectOnly: boolean;
@@ -122,6 +124,11 @@ export function linkableMachines(input: {
   const saved = input.environments
     .filter((environment) => environment.environmentId !== input.threadEnvironmentId)
     .map((environment) => {
+      const discoveredDescriptor = Option.getOrUndefined(
+        input.connect.get(environment.environmentId)?.status ?? Option.none(),
+      )?.descriptor;
+      const profile =
+        environment.serverConfig?.environment.profile ?? discoveredDescriptor?.profile;
       const reported = (environment.serverConfig?.directEndpoints ?? []).map(
         (endpoint) => endpoint.httpBaseUrl,
       );
@@ -134,6 +141,7 @@ export function linkableMachines(input: {
         environmentId: environment.environmentId,
         label: environment.entry.target.label,
         machine: resolveEnvironmentMachineKind(environment.serverConfig),
+        ...(profile === undefined ? {} : { profile }),
         connected: environment.connection.phase === "connected",
         connectOnly: false,
         linked: linkedIds.has(environment.environmentId),
@@ -161,6 +169,7 @@ export function linkableMachines(input: {
         machine: resolveEnvironmentMachineKind(
           descriptor === undefined ? null : { environment: descriptor },
         ),
+        ...(descriptor?.profile === undefined ? {} : { profile: descriptor.profile }),
         connected: false,
         connectOnly: true,
         linked: linkedIds.has(environment.environmentId),

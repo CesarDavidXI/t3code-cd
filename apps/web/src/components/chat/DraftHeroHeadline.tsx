@@ -95,6 +95,12 @@ export function DraftHeroHeadline({
         ] as const,
     ),
   );
+  const profileByEnvironmentId = new Map(
+    environments.map((environment) => [
+      environment.environmentId,
+      environment.serverConfig?.environment.profile,
+    ]),
+  );
   const projectPickerEntries = buildSidebarProjectPickerEntries({
     groups: pickableProjectGroups(projectGroups),
     preferredProjectRef: activeProjectRef,
@@ -292,6 +298,7 @@ export function DraftHeroHeadline({
                     group={entry.group}
                     primaryEnvironmentId={primaryEnvironmentId}
                     machineByEnvironmentId={environmentMachineById}
+                    profileByEnvironmentId={profileByEnvironmentId}
                   />
                 ) : null}
               </ComboboxItem>

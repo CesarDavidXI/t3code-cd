@@ -7,6 +7,7 @@ import {
 import { ANOTHER_ADDRESS, linkRequestFailureMessage } from "@t3tools/client-runtime/link-request";
 import {
   AuthAccessWriteScope,
+  environmentProfilesMatch,
   type AuthMcpClientAccess,
   type EnvironmentId,
   type PeerLinkSummary,
@@ -265,15 +266,19 @@ export function LinkEnvironmentDialog({
     ...saved,
     ...[...routes.values()]
       .filter((route) => saved.every((machine) => machine.environmentId !== route.environmentId))
-      .map((route) => ({
-        environmentId: route.environmentId,
-        label: route.label,
-        machine: "server" as const,
-        connected: false,
-        connectOnly: false,
-        linked: false,
-        urls: route.urls,
-      })),
+      .map((route) => {
+        const known = saved.find((machine) => machine.environmentId === route.environmentId);
+        return {
+          environmentId: route.environmentId,
+          label: route.label,
+          machine: "server" as const,
+          ...(known?.profile === undefined ? {} : { profile: known.profile }),
+          connected: false,
+          connectOnly: false,
+          linked: false,
+          urls: route.urls,
+        };
+      }),
   ];
   // Null until the user picks; with no other machines known, only an address is left.
   const [choice, setChoice] = useState<string | null>(prefill?.choice ?? null);
@@ -312,6 +317,11 @@ export function LinkEnvironmentDialog({
       : null;
   const machine = machines.find((candidate) => candidate.environmentId === selected) ?? null;
   const targetId = machine?.environmentId ?? null;
+  const sourceProfile = source?.serverConfig?.environment.profile;
+  const profileMatches =
+    machine === null || source === null
+      ? true
+      : environmentProfilesMatch(sourceProfile, machine.profile);
   const connected = usePreparedConnection(targetId);
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   // A picked machine that left the list has no address here either.
@@ -326,8 +336,9 @@ export function LinkEnvironmentDialog({
     mayMint &&
     !mintFailed.has(targetId);
   // Minting with this client's own session there comes first: it needs no third machine.
-  const throughCandidate =
-    prefilledThrough ?? (targetId === null || canMint ? null : (routes.get(targetId) ?? null));
+  const throughCandidate = profileMatches
+    ? (prefilledThrough ?? (targetId === null || canMint ? null : (routes.get(targetId) ?? null)))
+    : null;
   const via = useEnvironment(throughCandidate?.viaEnvironmentId ?? null);
   // The environment holding the link refuses a level this client's session there does not hold.
   const mayPairThrough = useAtomValue(
@@ -346,12 +357,13 @@ export function LinkEnvironmentDialog({
       ? throughCandidate
       : null;
   const linkBack = useLinkBackOffers(environmentId, targetId === null ? [] : [targetId], open);
-  const backOffer = linkBack.offerFor(targetId);
+  const backOffer = profileMatches ? linkBack.offerFor(targetId) : { kind: "hidden" as const };
   const ready =
-    through !== null ||
-    (selected !== null &&
-      (!needsAddress || address.trim().length > 0) &&
-      (canMint || pairingCode.trim().length > 0));
+    profileMatches &&
+    (through !== null ||
+      (selected !== null &&
+        (!needsAddress || address.trim().length > 0) &&
+        (canMint || pairingCode.trim().length > 0)));
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
@@ -521,12 +533,18 @@ export function LinkEnvironmentDialog({
                 machines={machines}
                 value={selected}
                 disabled={busy}
+                sourceProfile={sourceProfile}
                 onChange={(next) => {
                   // The opt-in names one machine: it does not carry over to another.
                   if (next !== selected) setAlsoLinkBack(false);
                   setChoice(next);
                 }}
               />
+            ) : null}
+            {!profileMatches ? (
+              <p className="text-xs text-warning-foreground">
+                <T>Environments with different profiles cannot be linked.</T>
+              </p>
             ) : null}
             {machine?.linked ? (
               <p className="text-xs text-muted-foreground">
