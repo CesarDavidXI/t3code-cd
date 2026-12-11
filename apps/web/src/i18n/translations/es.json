@@ -13064,5 +13064,51 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "6e3a98b9b09f5608": "active",
+  "220053efd36dd743": "fencing",
+  "b8c93a9182c59ba4": "promoted",
+  "5a9075f124d452f9": "handing back",
+  "953a0438c4f9f208": "unenrolled",
+  "7ebee29ec0dc0d76": "Could not enroll thread for failover",
+  "1deca87a425723db": "Could not unenroll thread from failover",
+  "f5f2a970a2d78e10": "Could not mark source fenced",
+  "da94ffc22dceca2c": "Could not promote standby",
+  "76f47d80d02294f9": "Could not hand back thread",
+  "02e76413b1ddd70d": "Thread failover",
+  "49bdd8e3be027650": "Failover",
+  "9bf220226c957446": "Standby: {environment}",
+  "d856a017d1090e95": "Loading failover status…",
+  "d899e982b6c498e8": "Failover status could not be loaded",
+  "2177ee1c6a190def": "Generation {generation}",
+  "67adf3b80e669476": "Only mark the source fenced after it has been stopped.",
+  "d1db2bceee26bf5e": "Mark source fenced",
+  "59d3d7616b327788": "Promote standby",
+  "2aa88136df9acc41": "Hand back to source",
+  "e672f27ab7cbed1b": "Unenroll",
+  "399b5b14ec6f0f03": "No connected same-profile linked environments with projects are available.",
+  "defd295d9fd0ade0": "Standby environment",
+  "ec54027d36931e30": "Choose an environment",
+  "0cb394e1a335ed16": "Standby project",
+  "6682aac2c03e86a4": "Enroll thread",
+  "2a9ff5f0d46d4193": [
+    "Standby: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ", status ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ", generation ",
+    {
+      "i": 3,
+      "k": "_gt_value_3",
+      "v": "v"
+    }
+  ]
 }
