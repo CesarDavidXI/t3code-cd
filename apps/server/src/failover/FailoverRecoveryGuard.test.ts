@@ -1,10 +1,19 @@
-import { EnvironmentId, FailoverLeaseError, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  FailoverLeaseError,
+  FailoverOperationError,
+  ProjectId,
+  ThreadId,
+  type FailoverThreadLease,
+} from "@t3tools/contracts";
 import { assert, it, vi } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as FailoverAuthority from "./FailoverAuthority.ts";
 import * as FailoverRecoveryGuard from "./FailoverRecoveryGuard.ts";
 
@@ -30,8 +39,14 @@ const lease = {
 
 const guardLayer = (input: {
   readonly environmentId?: EnvironmentId;
-  readonly getLease?: () => Effect.Effect<typeof lease, FailoverLeaseError>;
-  readonly checkOwnership?: () => Effect.Effect<typeof lease, FailoverLeaseError>;
+  readonly getLease?: () => Effect.Effect<
+    FailoverThreadLease,
+    FailoverLeaseError | FailoverOperationError
+  >;
+  readonly checkOwnership?: () => Effect.Effect<
+    FailoverThreadLease,
+    FailoverLeaseError | FailoverOperationError
+  >;
 }) =>
   FailoverRecoveryGuard.layer.pipe(
     Layer.provide(
@@ -49,7 +64,21 @@ const guardLayer = (input: {
         } as never),
       }),
     ),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
   );
+
+const seedSourceEnrollment = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO failover_source_enrollments (
+      thread_id, profile, standby_environment_id, source_project_id, target_project_id,
+      last_known_generation, enrolled_at, updated_at
+    ) VALUES (
+      ${threadId}, 'personal', ${standbyEnvironmentId}, 'project:source', 'project:standby',
+      1, '2029-01-01T00:00:00.000Z', '2029-01-01T00:00:00.000Z'
+    )
+  `;
+});
 
 it.effect("allows only the current owner to recover an active failover lease", () =>
   Effect.gen(function* () {
@@ -82,6 +111,79 @@ it.effect("fails closed when the lease cannot be read", () =>
     Effect.provide(
       guardLayer({
         getLease: () => Effect.fail(new FailoverLeaseError({ threadId, reason: "invalid_status" })),
+      }),
+    ),
+  ),
+);
+
+it.effect("fails closed for a locally enrolled thread when the standby lease is missing", () =>
+  Effect.gen(function* () {
+    yield* seedSourceEnrollment;
+    const guard = yield* FailoverRecoveryGuard.FailoverRecoveryGuard;
+    assert.isFalse(yield* guard.canRecover(threadId));
+  }).pipe(
+    Effect.provide(
+      guardLayer({
+        getLease: () => Effect.fail(new FailoverLeaseError({ threadId, reason: "not_found" })),
+      }),
+    ),
+  ),
+);
+
+it.effect("fails closed for a locally enrolled thread when the standby is unreachable", () =>
+  Effect.gen(function* () {
+    yield* seedSourceEnrollment;
+    const guard = yield* FailoverRecoveryGuard.FailoverRecoveryGuard;
+    assert.isFalse(yield* guard.canRecover(threadId));
+  }).pipe(
+    Effect.provide(
+      guardLayer({
+        getLease: () => Effect.fail(new FailoverOperationError({ operation: "read" })),
+      }),
+    ),
+  ),
+);
+
+it.effect("fails closed when an enrolled source cannot confirm lease ownership", () =>
+  Effect.gen(function* () {
+    yield* seedSourceEnrollment;
+    const guard = yield* FailoverRecoveryGuard.FailoverRecoveryGuard;
+    assert.isFalse(yield* guard.canRecover(threadId));
+  }).pipe(
+    Effect.provide(
+      guardLayer({
+        environmentId: sourceEnvironmentId,
+        getLease: () =>
+          Effect.succeed({ ...lease, ownerEnvironmentId: sourceEnvironmentId, status: "active" }),
+        checkOwnership: () => Effect.fail(new FailoverOperationError({ operation: "read" })),
+      }),
+    ),
+  ),
+);
+
+it.effect("fails closed when the lease is fencing even if the source remains its owner", () =>
+  Effect.gen(function* () {
+    yield* seedSourceEnrollment;
+    const guard = yield* FailoverRecoveryGuard.FailoverRecoveryGuard;
+    assert.isFalse(yield* guard.canRecover(threadId));
+  }).pipe(
+    Effect.provide(
+      guardLayer({
+        environmentId: sourceEnvironmentId,
+        getLease: () => Effect.succeed({ ...lease, status: "fencing" }),
+      }),
+    ),
+  ),
+);
+
+it.effect("allows normal recovery when no local enrollment or lease exists", () =>
+  Effect.gen(function* () {
+    const guard = yield* FailoverRecoveryGuard.FailoverRecoveryGuard;
+    assert.isTrue(yield* guard.canRecover(threadId));
+  }).pipe(
+    Effect.provide(
+      guardLayer({
+        getLease: () => Effect.fail(new FailoverLeaseError({ threadId, reason: "not_found" })),
       }),
     ),
   ),

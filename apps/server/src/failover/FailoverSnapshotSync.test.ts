@@ -119,6 +119,7 @@ it.effect("imports bundle objects before atomically publishing the snapshot poin
     assert.ok(bundle instanceof Uint8Array);
 
     yield* sync.importSnapshot({ targetRepoPath: target, stateDir, snapshot, bundle });
+    assert.deepEqual(yield* sync.getSnapshot({ stateDir, threadId: snapshot.threadId }), snapshot);
 
     const importedSha = (yield* runGit(target, [
       "rev-parse",

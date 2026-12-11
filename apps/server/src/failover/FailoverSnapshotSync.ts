@@ -81,6 +81,9 @@ const hashSnapshotContent = (
 
 const encodeMessagesJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.Json)));
 const decodeFailoverThreadSnapshot = Schema.decodeEffect(FailoverThreadSnapshotSchema);
+const decodeFailoverThreadSnapshotJson = Schema.decodeEffect(
+  Schema.fromJsonString(FailoverThreadSnapshotSchema),
+);
 
 const boundMessages = (messages: ReadonlyArray<Schema.Json>): ReadonlyArray<Schema.Json> => {
   let bounded: Schema.Json[] = [];
@@ -140,7 +143,16 @@ export class FailoverSnapshotSync extends Context.Service<
       readonly snapshot: FailoverThreadSnapshot;
       readonly bundle: Uint8Array;
     }) => Effect.Effect<void, FailoverSnapshotSyncError>;
+    readonly getSnapshot: (input: {
+      readonly stateDir: string;
+      readonly threadId: string;
+    }) => Effect.Effect<FailoverThreadSnapshot, FailoverSnapshotSyncError>;
     readonly restoreWorktree: (input: {
+      readonly targetRepoPath: string;
+      readonly threadId: string;
+      readonly generation: number;
+    }) => Effect.Effect<string, FailoverSnapshotSyncError>;
+    readonly restoreStandbyWorktree: (input: {
       readonly targetRepoPath: string;
       readonly threadId: string;
       readonly generation: number;
@@ -332,6 +344,36 @@ const make = Effect.gen(function* () {
     Effect.mapError(toSyncError("import")),
   );
 
+  const getSnapshot = Effect.fn("FailoverSnapshotSync.getSnapshot")(function* (input: {
+    readonly stateDir: string;
+    readonly threadId: string;
+  }) {
+    const readEffect = Effect.gen(function* () {
+      const pointerPath = path.join(
+        input.stateDir,
+        "failover-snapshots",
+        `${sanitizeFailoverThreadId(input.threadId)}.json`,
+      );
+      const snapshot = yield* decodeFailoverThreadSnapshotJson(
+        yield* fileSystem.readFileString(pointerPath),
+      );
+      if (
+        snapshot.threadId !== input.threadId ||
+        snapshot.checkpointRef !== checkpointRefForThreadId(snapshot.threadId) ||
+        snapshot.snapshotHash !== hashSnapshotContent(snapshot) ||
+        NodeBuffer.Buffer.byteLength(yield* encodeMessagesJson(snapshot.messages)) >
+          MAX_FAILOVER_SNAPSHOT_MESSAGE_BYTES
+      ) {
+        return yield* new FailoverSnapshotSyncError({
+          operation: "read",
+          cause: new Error("Invalid failover snapshot pointer."),
+        });
+      }
+      return snapshot;
+    });
+    return yield* readEffect.pipe(Effect.mapError(toSyncError("read")));
+  });
+
   const restoreWorktree = Effect.fn("FailoverSnapshotSync.restoreWorktree")(
     function* (input: {
       readonly targetRepoPath: string;
@@ -390,7 +432,13 @@ const make = Effect.gen(function* () {
     Effect.mapError(toSyncError("restore")),
   );
 
-  return FailoverSnapshotSync.of({ exportSnapshot, importSnapshot, restoreWorktree });
+  return FailoverSnapshotSync.of({
+    exportSnapshot,
+    importSnapshot,
+    getSnapshot,
+    restoreWorktree,
+    restoreStandbyWorktree: restoreWorktree,
+  });
 });
 
 export const layer = Layer.effect(FailoverSnapshotSync, make);

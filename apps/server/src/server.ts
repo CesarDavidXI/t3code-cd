@@ -684,6 +684,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
     FailoverRecoveryGuard.layer.pipe(
       Layer.provide(layerFailoverAuthority),
       Layer.provide(layerServerEnvironment),
+      Layer.provideMerge(layerPersistence),
     ),
   ),
 );
