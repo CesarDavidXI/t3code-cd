@@ -24,6 +24,22 @@ C3 Code is a local fork of T3 Code with distinct blueprint-blue branding and an 
   - **Settings → Appearance → Profile**.
   - **Command Palette:** `Switch to Work profile` / `Switch to Personal profile`.
 
+## Multi-machine setup
+
+- Personal uses the three T3 Connect slots for cd-srv, G14, and the Siemens laptop.
+- Work uses Tailscale HTTPS for all three machines and leaves T3 Connect unlinked. Its cd-srv standby address is `https://cd-srv.tail3ed388.ts.net:8451`.
+- Once G14 and the Siemens laptop have profile-aware C3 Code builds, link their Work environments with cd-srv Work over Tailscale HTTPS. Optional follow-up work includes containerizing Work Copilot ACP workers on cd-srv and G14. Build and install the Windows NSIS package after Auto-Hotswap merges.
+
+## Auto-Hotswap design
+
+PeerLinks verifies the environment and profile behind a route before handing out a credential. Legacy descriptors are usable by Personal. Work requires an explicit Work descriptor and a Tailscale HTTPS origin. The existing thread heartbeat is scoped to a reader and measures reachability. Orchestration recovery settles local runs after a provider process disappears. An automatic continuation needs its own execution-ownership boundary.
+
+Use cd-srv as the authority for explicitly enrolled threads. Store a per-thread owner and generation in the standby's profile database and grant one source a renewable execution lease. The source must stop its provider and children before the lease can be reassigned and check ownership before dispatch and startup recovery. Use host-level fencing where a provider or its tools can outlive the local supervisor. Missed heartbeats trigger a liveness check after a grace period. The standby can promote only after the source is fenced. This matters during a partition or long suspend, when the source may still have a live provider process.
+
+While the source owns the thread, transfer a bounded conversation snapshot and the Git objects for a hidden checkpoint ref to an explicitly mapped project. Write the snapshot pointer after the objects reach the standby. Transfer only changed snapshots and store them in the receiving profile's data home. Use the destination's own provider credentials and permission ceiling. For promotion, restore into a dedicated worktree and submit the continuation with a deterministic command ID derived from the source run and generation.
+
+On reconnection, the source reconciles with the authority before recovering its local run. The standby keeps ownership until a deliberate handback reaches a safe boundary. Handback transfers the final snapshot, settles the standby run, and advances the generation before the source can resume. A resumed turn must account for external actions that could have completed after the last snapshot.
+
 ## Upstream PR Separation
 
 Fork-only identity is isolated from generic profile-switching logic so feature work can be submitted as bounded PRs to `upstream/main` (`pingdotgg/t3code`):

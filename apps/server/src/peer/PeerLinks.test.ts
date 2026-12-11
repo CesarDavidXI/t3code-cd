@@ -224,6 +224,74 @@ it.effect("links with a pairing code, and the peer holds its agents to the limit
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("rejects a Work peer before sending a Personal pairing code or bearer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB({ ...box, profile: "work" });
+      const a = yield* makeA({ ...laptop, profile: "personal" });
+      const pairing = yield* b.auth.issuePairingCredential({
+        access: "auto",
+        purpose: "peer-link",
+      });
+      const input = { url: b.url, pairingCode: pairing.credential, access: "auto" } as const;
+      expect((yield* a.links.link(input).pipe(Effect.flip)).reason).toBe("incompatible");
+      expect(yield* linkedSessions(b)).toEqual([]);
+
+      yield* Ref.set(b.descriptor, box);
+      yield* a.links.link(input);
+      yield* Ref.set(b.descriptor, { ...box, profile: "work" });
+      expect((yield* a.links.list)[0]?.status).toBe("unreachable");
+      expect((yield* a.links.resolve(box.environmentId).pipe(Effect.flip)).reason).toBe(
+        "incompatible",
+      );
+      yield* probe(a).pipe(Effect.flip);
+      expect(yield* Ref.get(b.bearers)).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("holds Work peer links to Tailscale HTTPS and an explicit Work descriptor", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const workUrl = "https://box.example.ts.net:8451";
+      const b = yield* servePeer(
+        { ...box, profile: "work" },
+        McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
+        Layer.empty,
+        new URL(workUrl),
+      );
+      const fetch = yield* FetchHttpClient.Fetch;
+      const testFetch: typeof fetch = (input, init) => {
+        const url = new URL(String(input));
+        expect(url.origin).toBe(workUrl);
+        return fetch(new URL(url.pathname + url.search, b.url), init);
+      };
+      const a = yield* makeA({ ...laptop, profile: "work" }).pipe(
+        Effect.provideService(FetchHttpClient.Fetch, testFetch),
+      );
+      const pairing = yield* b.auth.issuePairingCredential({
+        access: "auto",
+        purpose: "peer-link",
+      });
+      const input = { pairingCode: pairing.credential, access: "auto" } as const;
+      for (const url of ["https://t3coderelay.com", "http://box.example.ts.net", b.url]) {
+        expect((yield* a.links.link({ ...input, url }).pipe(Effect.flip)).reason).toBe(
+          "incompatible",
+        );
+      }
+      expect(yield* Ref.get(b.probes)).toBe(0);
+
+      yield* Ref.set(b.descriptor, box);
+      expect((yield* a.links.link({ ...input, url: workUrl }).pipe(Effect.flip)).reason).toBe(
+        "incompatible",
+      );
+      yield* Ref.set(b.descriptor, { ...box, profile: "work" });
+      yield* a.links.link({ ...input, url: workUrl });
+      expect((yield* a.links.resolve(box.environmentId)).url).toBe(workUrl);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect(
   "each machine's Linked environments beta gates links, and a link waits while it is off",
   () =>

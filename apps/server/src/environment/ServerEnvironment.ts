@@ -209,8 +209,10 @@ export const make = Effect.gen(function* () {
     serverConfig.desktopTelemetryControlFd !== undefined;
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
+  const workProfile = isWorkProfileEnvironment(yield* HostProcess.Environment);
   const descriptor: ExecutionEnvironmentDescriptor = {
     environmentId,
+    profile: workProfile ? "work" : "personal",
     label,
     platform: {
       os: platformOs(hostPlatform),
@@ -307,7 +309,7 @@ export const make = Effect.gen(function* () {
       mcpHostedApproval: true,
       shellThreadFamilies: true,
       shellOlderSettled: true,
-      agentFeedback: !isWorkProfileEnvironment(yield* HostProcess.Environment),
+      agentFeedback: !workProfile,
     },
   };
 

@@ -85,6 +85,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
   tools: Layer.Layer<never, E, R>,
   /** More of its HTTP routes, whose handlers get the same auth and settings. */
   routes: Layer.Layer<never, E2, R2> = Layer.empty,
+  publicOrigin?: URL,
 ) =>
   Effect.gen(function* () {
     const descriptor = yield* Ref.make(initial);
@@ -114,7 +115,17 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           if (authorization !== undefined) {
             yield* Ref.update(bearers, (seen) => [...seen, authorization]);
           }
-          return yield* httpEffect;
+          return yield* publicOrigin === undefined
+            ? httpEffect
+            : httpEffect.pipe(
+                Effect.provideService(
+                  HttpServerRequest.HttpServerRequest,
+                  request.modify({
+                    protocol: "https",
+                    headers: { ...request.headers, host: publicOrigin.host },
+                  }),
+                ),
+              );
         }),
       { global: true },
     );
