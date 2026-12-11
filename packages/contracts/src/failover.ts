@@ -164,3 +164,14 @@ export class FailoverGenerationConflictError extends Schema.TaggedError<Failover
     return `The failover generation changed for thread ${this.threadId}.`;
   }
 }
+
+export class FailoverOperationError extends Schema.TaggedError<FailoverOperationError>()(
+  "FailoverOperationError",
+  {
+    operation: Schema.Literals(["read", "write"]),
+  },
+) {
+  override get message(): string {
+    return `The failover ${this.operation} operation could not be completed.`;
+  }
+}

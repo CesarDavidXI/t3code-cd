@@ -2,6 +2,7 @@ import {
   FailoverFenceRequiredError,
   FailoverLeaseStatus,
   FailoverGenerationConflictError,
+  FailoverOperationError,
   FailoverLeaseError,
   FailoverProfileMismatchError,
   type FailoverCheckOwnershipInput,
@@ -36,6 +37,7 @@ type FailoverFailure =
   | FailoverProfileMismatchError
   | FailoverFenceRequiredError
   | FailoverGenerationConflictError
+  | FailoverOperationError
   | SqlError.SqlError;
 
 interface LeaseRow {
@@ -74,38 +76,55 @@ const toLease = (row: LeaseRow): FailoverThreadLease => ({
   updatedAt: DateTime.makeUnsafe(row.updated_at),
 });
 
-export class FailoverAuthority extends Context.Service<
-  FailoverAuthority,
+interface FailoverAuthorityApi {
+  readonly enroll: (
+    input: FailoverEnrollInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly unenroll: (
+    input: FailoverUnenrollInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly getLease: (
+    input: FailoverGetLeaseInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly listLeases: (
+    input: FailoverListLeasesInput,
+  ) => Effect.Effect<ReadonlyArray<FailoverThreadLease>, FailoverFailure>;
+  readonly renewLease: (
+    input: FailoverLeaseRenewInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly checkOwnership: (
+    input: FailoverCheckOwnershipInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly markFenced: (
+    input: FailoverFenceInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly promoteStandby: (
+    input: FailoverPromoteInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+  readonly completeHandback: (
+    input: FailoverHandbackInput,
+  ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
+}
+
+const unavailable = (operation: "read" | "write") =>
+  Effect.fail(new FailoverOperationError({ operation }));
+
+export class FailoverAuthority extends Context.Reference<FailoverAuthorityApi>(
+  "t3/failover/FailoverAuthority",
   {
-    readonly enroll: (
-      input: FailoverEnrollInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly unenroll: (
-      input: FailoverUnenrollInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly getLease: (
-      input: FailoverGetLeaseInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly listLeases: (
-      input: FailoverListLeasesInput,
-    ) => Effect.Effect<ReadonlyArray<FailoverThreadLease>, FailoverFailure>;
-    readonly renewLease: (
-      input: FailoverLeaseRenewInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly checkOwnership: (
-      input: FailoverCheckOwnershipInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly markFenced: (
-      input: FailoverFenceInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly promoteStandby: (
-      input: FailoverPromoteInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-    readonly completeHandback: (
-      input: FailoverHandbackInput,
-    ) => Effect.Effect<FailoverThreadLease, FailoverFailure>;
-  }
->()("t3/failover/FailoverAuthority") {}
+    defaultValue: () => ({
+      enroll: () => unavailable("write"),
+      unenroll: () => unavailable("write"),
+      getLease: () => unavailable("read"),
+      listLeases: () => unavailable("read"),
+      renewLease: () => unavailable("write"),
+      checkOwnership: () => unavailable("read"),
+      markFenced: () => unavailable("write"),
+      promoteStandby: () => unavailable("write"),
+      completeHandback: () => unavailable("write"),
+    }),
+  },
+) {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -175,25 +194,25 @@ const make = Effect.gen(function* () {
           }),
         );
 
-  const getLease: FailoverAuthority["Service"]["getLease"] = Effect.fn(
-    "FailoverAuthority.getLease",
-  )(function* (input) {
-    yield* requireProfile(input.profile);
-    return toLease(yield* readRequired(input.threadId, input.profile));
-  });
+  const getLease: FailoverAuthorityApi["getLease"] = Effect.fn("FailoverAuthority.getLease")(
+    function* (input) {
+      yield* requireProfile(input.profile);
+      return toLease(yield* readRequired(input.threadId, input.profile));
+    },
+  );
 
-  const listLeases: FailoverAuthority["Service"]["listLeases"] = Effect.fn(
-    "FailoverAuthority.listLeases",
-  )(function* (input) {
-    yield* requireProfile(input.profile);
-    const rows = yield* sql<LeaseRow>`
+  const listLeases: FailoverAuthorityApi["listLeases"] = Effect.fn("FailoverAuthority.listLeases")(
+    function* (input) {
+      yield* requireProfile(input.profile);
+      const rows = yield* sql<LeaseRow>`
       SELECT * FROM failover_thread_leases WHERE profile = ${input.profile}
       ORDER BY created_at, thread_id
     `;
-    return rows.map(toLease);
-  });
+      return rows.map(toLease);
+    },
+  );
 
-  const enroll: FailoverAuthority["Service"]["enroll"] = Effect.fn("FailoverAuthority.enroll")(
+  const enroll: FailoverAuthorityApi["enroll"] = Effect.fn("FailoverAuthority.enroll")(
     function* (input) {
       yield* requireProfile(input.sourceProfile);
       yield* requireProfile(input.standbyProfile);
@@ -242,30 +261,29 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const renewLease: FailoverAuthority["Service"]["renewLease"] = Effect.fn(
-    "FailoverAuthority.renewLease",
-  )(function* (input) {
-    yield* requireProfile(input.profile);
-    const row = yield* readRequired(input.threadId, input.profile);
-    yield* requireGeneration(row, input.generation);
-    yield* requireOwner(row, input.environmentId);
-    if (row.status !== "active" && row.status !== "promoted") {
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "invalid_status",
-      });
-    }
-    const { now, nowIso } = yield* currentTime;
-    if (isExpired(row, now)) {
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "lease_expired",
-      });
-    }
-    const expiresAt = DateTime.formatIso(
-      DateTime.makeUnsafe(DateTime.toEpochMillis(now) + input.leaseDurationMs),
-    );
-    const [renewed] = yield* sql<LeaseRow>`
+  const renewLease: FailoverAuthorityApi["renewLease"] = Effect.fn("FailoverAuthority.renewLease")(
+    function* (input) {
+      yield* requireProfile(input.profile);
+      const row = yield* readRequired(input.threadId, input.profile);
+      yield* requireGeneration(row, input.generation);
+      yield* requireOwner(row, input.environmentId);
+      if (row.status !== "active" && row.status !== "promoted") {
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "invalid_status",
+        });
+      }
+      const { now, nowIso } = yield* currentTime;
+      if (isExpired(row, now)) {
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "lease_expired",
+        });
+      }
+      const expiresAt = DateTime.formatIso(
+        DateTime.makeUnsafe(DateTime.toEpochMillis(now) + input.leaseDurationMs),
+      );
+      const [renewed] = yield* sql<LeaseRow>`
       UPDATE failover_thread_leases
       SET lease_expires_at = ${expiresAt}, updated_at = ${nowIso}
       WHERE thread_id = ${input.threadId} AND profile = ${input.profile}
@@ -273,19 +291,20 @@ const make = Effect.gen(function* () {
         AND status IN ('active', 'promoted') AND lease_expires_at > ${nowIso}
       RETURNING *
     `;
-    if (renewed === undefined) {
-      const current = yield* readRequired(input.threadId, input.profile);
-      yield* requireGeneration(current, input.generation);
-      yield* requireOwner(current, input.environmentId);
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "lease_expired",
-      });
-    }
-    return toLease(renewed);
-  });
+      if (renewed === undefined) {
+        const current = yield* readRequired(input.threadId, input.profile);
+        yield* requireGeneration(current, input.generation);
+        yield* requireOwner(current, input.environmentId);
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "lease_expired",
+        });
+      }
+      return toLease(renewed);
+    },
+  );
 
-  const checkOwnership: FailoverAuthority["Service"]["checkOwnership"] = Effect.fn(
+  const checkOwnership: FailoverAuthorityApi["checkOwnership"] = Effect.fn(
     "FailoverAuthority.checkOwnership",
   )(function* (input) {
     yield* requireProfile(input.profile);
@@ -308,27 +327,26 @@ const make = Effect.gen(function* () {
     return toLease(row);
   });
 
-  const markFenced: FailoverAuthority["Service"]["markFenced"] = Effect.fn(
-    "FailoverAuthority.markFenced",
-  )(function* (input) {
-    yield* requireProfile(input.profile);
-    const row = yield* readRequired(input.threadId, input.profile);
-    yield* requireGeneration(row, input.generation);
-    yield* requireOwner(row, input.sourceEnvironmentId);
-    if (input.sourceEnvironmentId !== row.source_environment_id) {
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "invalid_environment",
-      });
-    }
-    if (row.status !== "active" && row.status !== "fencing") {
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "invalid_status",
-      });
-    }
-    const { nowIso } = yield* currentTime;
-    const [fenced] = yield* sql<LeaseRow>`
+  const markFenced: FailoverAuthorityApi["markFenced"] = Effect.fn("FailoverAuthority.markFenced")(
+    function* (input) {
+      yield* requireProfile(input.profile);
+      const row = yield* readRequired(input.threadId, input.profile);
+      yield* requireGeneration(row, input.generation);
+      yield* requireOwner(row, input.sourceEnvironmentId);
+      if (input.sourceEnvironmentId !== row.source_environment_id) {
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "invalid_environment",
+        });
+      }
+      if (row.status !== "active" && row.status !== "fencing") {
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "invalid_status",
+        });
+      }
+      const { nowIso } = yield* currentTime;
+      const [fenced] = yield* sql<LeaseRow>`
       UPDATE failover_thread_leases
       SET status = 'fencing', fenced_at = ${nowIso},
           lease_expires_at = CASE WHEN ${input.yielded === true} THEN ${nowIso} ELSE lease_expires_at END,
@@ -338,18 +356,19 @@ const make = Effect.gen(function* () {
         AND status IN ('active', 'fencing')
       RETURNING *
     `;
-    if (fenced === undefined) {
-      const current = yield* readRequired(input.threadId, input.profile);
-      yield* requireGeneration(current, input.generation);
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "invalid_status",
-      });
-    }
-    return toLease(fenced);
-  });
+      if (fenced === undefined) {
+        const current = yield* readRequired(input.threadId, input.profile);
+        yield* requireGeneration(current, input.generation);
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "invalid_status",
+        });
+      }
+      return toLease(fenced);
+    },
+  );
 
-  const promoteStandby: FailoverAuthority["Service"]["promoteStandby"] = Effect.fn(
+  const promoteStandby: FailoverAuthorityApi["promoteStandby"] = Effect.fn(
     "FailoverAuthority.promoteStandby",
   )(function* (input) {
     yield* requireProfile(input.profile);
@@ -391,7 +410,7 @@ const make = Effect.gen(function* () {
     return toLease(promoted);
   });
 
-  const completeHandback: FailoverAuthority["Service"]["completeHandback"] = Effect.fn(
+  const completeHandback: FailoverAuthorityApi["completeHandback"] = Effect.fn(
     "FailoverAuthority.completeHandback",
   )(function* (input) {
     yield* requireProfile(input.profile);
@@ -437,21 +456,20 @@ const make = Effect.gen(function* () {
     return toLease(handedBack);
   });
 
-  const unenroll: FailoverAuthority["Service"]["unenroll"] = Effect.fn(
-    "FailoverAuthority.unenroll",
-  )(function* (input) {
-    yield* requireProfile(input.profile);
-    const row = yield* readRequired(input.threadId, input.profile);
-    yield* requireGeneration(row, input.generation);
-    yield* requireOwner(row, input.environmentId);
-    if (row.status === "unenrolled") {
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "invalid_status",
-      });
-    }
-    const { nowIso } = yield* currentTime;
-    const [unenrolled] = yield* sql<LeaseRow>`
+  const unenroll: FailoverAuthorityApi["unenroll"] = Effect.fn("FailoverAuthority.unenroll")(
+    function* (input) {
+      yield* requireProfile(input.profile);
+      const row = yield* readRequired(input.threadId, input.profile);
+      yield* requireGeneration(row, input.generation);
+      yield* requireOwner(row, input.environmentId);
+      if (row.status === "unenrolled") {
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "invalid_status",
+        });
+      }
+      const { nowIso } = yield* currentTime;
+      const [unenrolled] = yield* sql<LeaseRow>`
       UPDATE failover_thread_leases
       SET generation = generation + 1, status = 'unenrolled',
           lease_expires_at = ${nowIso}, updated_at = ${nowIso}
@@ -459,18 +477,19 @@ const make = Effect.gen(function* () {
         AND generation = ${input.generation} AND owner_environment_id = ${input.environmentId}
       RETURNING *
     `;
-    if (unenrolled === undefined) {
-      const current = yield* readRequired(input.threadId, input.profile);
-      yield* requireGeneration(current, input.generation);
-      return yield* new FailoverLeaseError({
-        threadId: input.threadId,
-        reason: "not_owner",
-      });
-    }
-    return toLease(unenrolled);
-  });
+      if (unenrolled === undefined) {
+        const current = yield* readRequired(input.threadId, input.profile);
+        yield* requireGeneration(current, input.generation);
+        return yield* new FailoverLeaseError({
+          threadId: input.threadId,
+          reason: "not_owner",
+        });
+      }
+      return toLease(unenrolled);
+    },
+  );
 
-  return FailoverAuthority.of({
+  return {
     enroll,
     unenroll,
     getLease,
@@ -480,7 +499,7 @@ const make = Effect.gen(function* () {
     markFenced,
     promoteStandby,
     completeHandback,
-  });
+  };
 });
 
 export const layer = Layer.effect(FailoverAuthority, make);

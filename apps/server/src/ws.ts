@@ -11,6 +11,7 @@ import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+import * as FailoverAuthority from "./failover/FailoverAuthority.ts";
 
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -34,6 +35,7 @@ import {
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
@@ -105,6 +107,11 @@ import {
   PersistChatAttachmentsError,
   RpcClientId,
   EnvironmentAuthorizationError,
+  FailoverFenceRequiredError,
+  FailoverGenerationConflictError,
+  FailoverLeaseError,
+  FailoverOperationError,
+  FailoverProfileMismatchError,
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
@@ -1596,6 +1603,7 @@ export const layerWsRpc = (
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
       const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
+      const failover = yield* FailoverAuthority.FailoverAuthority;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -1661,6 +1669,21 @@ export const layerWsRpc = (
         currentSession.scopes.includes(requiredScope)
           ? effect
           : Effect.fail(rpcAuthorizationError(requiredScope));
+      const FailoverRpcErrors = Schema.Union([
+        EnvironmentAuthorizationError,
+        FailoverLeaseError,
+        FailoverProfileMismatchError,
+        FailoverFenceRequiredError,
+        FailoverGenerationConflictError,
+        FailoverOperationError,
+      ]);
+      const isFailoverRpcError = Schema.is(FailoverRpcErrors);
+      const failoverRpc = <A, E, R>(operation: "read" | "write", effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.mapError((cause) =>
+            isFailoverRpcError(cause) ? cause : new FailoverOperationError({ operation }),
+          ),
+        );
 
       const listAcpRegistrySessions = Effect.fn("ws.acpRegistry.listSessions")(function* (
         input: AcpRegistryListSessionsInput,
@@ -2864,6 +2887,54 @@ export const layerWsRpc = (
         [WS_METHODS.peerLinksAnswerRequest]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(peerLinkRequests.answer(input)),
+          ),
+        [WS_METHODS.failoverList]: (input) =>
+          failoverRpc(
+            "read",
+            authorizeEffect(
+              AuthOrchestrationReadScope,
+              failover.listLeases(input).pipe(Effect.map((leases) => ({ leases }))),
+            ),
+          ),
+        [WS_METHODS.failoverGet]: (input) =>
+          failoverRpc(
+            "read",
+            authorizeEffect(AuthOrchestrationReadScope, failover.getLease(input)),
+          ),
+        [WS_METHODS.failoverEnroll]: (input) =>
+          failoverRpc(
+            "write",
+            authorizeEffect(AuthOrchestrationOperateScope, failover.enroll(input)),
+          ),
+        [WS_METHODS.failoverUnenroll]: (input) =>
+          failoverRpc(
+            "write",
+            authorizeEffect(AuthOrchestrationOperateScope, failover.unenroll(input)),
+          ),
+        [WS_METHODS.failoverRenew]: (input) =>
+          failoverRpc(
+            "write",
+            authorizeEffect(AuthOrchestrationOperateScope, failover.renewLease(input)),
+          ),
+        [WS_METHODS.failoverCheckOwnership]: (input) =>
+          failoverRpc(
+            "read",
+            authorizeEffect(AuthOrchestrationReadScope, failover.checkOwnership(input)),
+          ),
+        [WS_METHODS.failoverFence]: (input) =>
+          failoverRpc(
+            "write",
+            authorizeEffect(AuthOrchestrationOperateScope, failover.markFenced(input)),
+          ),
+        [WS_METHODS.failoverPromote]: (input) =>
+          failoverRpc(
+            "write",
+            authorizeEffect(AuthOrchestrationOperateScope, failover.promoteStandby(input)),
+          ),
+        [WS_METHODS.failoverHandback]: (input) =>
+          failoverRpc(
+            "write",
+            authorizeEffect(AuthOrchestrationOperateScope, failover.completeHandback(input)),
           ),
         [WS_METHODS.serverGetSettings]: (_input) =>
           Effect.map(serverSettings.getSettings, (settings) =>

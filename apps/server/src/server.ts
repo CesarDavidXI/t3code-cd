@@ -105,6 +105,8 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+import * as FailoverAuthority from "./failover/FailoverAuthority.ts";
+import * as FailoverRecoveryGuard from "./failover/FailoverRecoveryGuard.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as DeviceService from "./device/DeviceService.ts";
@@ -597,6 +599,11 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
 );
 
+const layerFailoverAuthority = FailoverAuthority.layer.pipe(
+  Layer.provide(layerServerEnvironment),
+  Layer.provideMerge(layerPersistence),
+);
+
 const layerCloudManagedEndpointRuntime = Layer.mergeAll(
   layerRelayClient,
   CloudManagedEndpointRuntime.layer.pipe(
@@ -670,6 +677,13 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
       Layer.provide(ProjectionStoreV2.layer),
       Layer.provide(layerPullRequestService),
       Layer.provide(RuntimeLayer.layerProjectService),
+    ),
+  ),
+  Layer.provide(layerFailoverAuthority),
+  Layer.provide(
+    FailoverRecoveryGuard.layer.pipe(
+      Layer.provide(layerFailoverAuthority),
+      Layer.provide(layerServerEnvironment),
     ),
   ),
 );
@@ -931,7 +945,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
-    Ws.layer,
+    Ws.layer.pipe(Layer.provide(layerFailoverAuthority)),
     speechStreamRouteLayer,
   ),
   McpHttpServer.layer.pipe(
