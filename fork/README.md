@@ -26,9 +26,11 @@ C3 Code is a local fork of T3 Code with distinct blueprint-blue branding and an 
 
 ## Multi-machine setup
 
-- Personal uses the three T3 Connect slots for cd-srv, G14, and the Siemens laptop.
-- Work uses Tailscale HTTPS for all three machines and leaves T3 Connect unlinked. Its cd-srv standby address is `https://cd-srv.tail3ed388.ts.net:8451`.
-- Once G14 and the Siemens laptop have profile-aware C3 Code builds, link their Work environments with cd-srv Work over Tailscale HTTPS. Optional follow-up work includes containerizing Work Copilot ACP workers on cd-srv and G14. Build and install the Windows NSIS package after Auto-Hotswap merges.
+- **Personal:** Use the three T3 Connect slots for cd-srv, G14, and the Siemens laptop.
+- **Work:** On cd-srv, G14, and the Siemens laptop, use the Work profile and Tailscale HTTPS; do not link Work to T3 Connect. Enable only `acpRegistry_github_copilot` for Work, with that profile's own Copilot sign-in. cd-srv Work is reachable at `https://cd-srv.tail3ed388.ts.net:8451`.
+- **G14 and Siemens setup:** Install a profile-aware C3 Code build, select Work, and link each machine's Work environment to cd-srv Work using the HTTPS address above while connected to Tailscale. Keep each machine's Personal profile linked only to Personal environments.
+- **Optional workers:** Containerized Work Copilot ACP workers on cd-srv and G14 are follow-up work; keep their credentials and state in the Work profile.
+- **Windows installer:** After Auto-Hotswap is merged, build and install the Windows NSIS package with `vp run dist:desktop:win:x64` on the Siemens laptop.
 
 ## Auto-Hotswap design
 
