@@ -90,4 +90,23 @@ describe("DesktopEnvironment", () => {
       assert.equal(work.activeProfileFileName, "t3code-active-profile");
     }),
   );
+
+  it.effect("strips OTLP export endpoints on the work profile", () =>
+    Effect.gen(function* () {
+      const work = yield* makeEnvironment(
+        {},
+        {
+          T3CODE_PROFILE: "work",
+          T3CODE_OTLP_TRACES_URL: "https://collector:4318/v1/traces",
+          T3CODE_OTLP_METRICS_URL: "https://collector:4318/v1/metrics",
+          T3CODE_OTLP_LOGS_URL: "https://collector:4318/v1/logs",
+        },
+      );
+
+      assert.equal(work.otlpTracesUrl._tag, "None");
+      assert.equal(work.otlpMetricsUrl._tag, "None");
+      assert.equal(work.otlpLogsUrl._tag, "None");
+      assert.equal(work.otlpHeaders._tag, "None");
+    }),
+  );
 });

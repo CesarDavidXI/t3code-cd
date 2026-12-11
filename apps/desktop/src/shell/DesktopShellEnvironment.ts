@@ -27,6 +27,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { isWorkProfile, WORK_PROFILE_TELEMETRY_ENV } from "../app/DesktopProfile.ts";
 
 type EnvironmentPatch = Record<string, string>;
 
@@ -702,6 +703,10 @@ export const make = Effect.gen(function* () {
     else delete target.PATH;
   };
   stripAppImagePaths(env);
+  const workProfileLocked = isWorkProfile(environment.profile);
+  if (workProfileLocked) {
+    Object.assign(env, WORK_PROFILE_TELEMETRY_ENV);
+  }
   const inherited = { ...env };
   const key = encodeCacheKey([
     environment.platform,
@@ -715,10 +720,20 @@ export const make = Effect.gen(function* () {
   const discovered = yield* Deferred.make<ShellDiscovery>();
   const settledDiscovery = yield* Deferred.make<void>();
   const publish = Effect.fn("desktop.shellEnvironment.publish")(function* (
-    patch: ShellEnvironmentPatch,
+    rawPatch: ShellEnvironmentPatch,
     discovered = false,
   ) {
+    const patch: ShellEnvironmentPatch = workProfileLocked
+      ? {
+          ...rawPatch,
+          T3CODE_TELEMETRY_ENABLED: WORK_PROFILE_TELEMETRY_ENV.T3CODE_TELEMETRY_ENABLED,
+          DO_NOT_TRACK: WORK_PROFILE_TELEMETRY_ENV.DO_NOT_TRACK,
+        }
+      : rawPatch;
     applyShellEnvironment(env, patch, environment.platform);
+    if (workProfileLocked) {
+      Object.assign(env, WORK_PROFILE_TELEMETRY_ENV);
+    }
     const message: DesktopShellEnvironmentSnapshot = {
       version: 1,
       type: "shellEnvironment",

@@ -12,7 +12,7 @@ import { releaseChannelOf, releaseResourceAttributes } from "@t3tools/shared/rel
 import * as ClientTracer from "./clientTracer";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import { isElectron } from "../env";
-import { APP_VERSION } from "~/branding";
+import { APP_PROFILE, APP_VERSION } from "~/branding";
 
 const DEFAULT_EXPORT_INTERVAL_MS = 1_000;
 interface NavigatorUserAgentData {
@@ -82,6 +82,10 @@ export function configureClientTracing(): Promise<void> {
 }
 
 async function applyClientTracingConfig(): Promise<void> {
+  if (APP_PROFILE === "work") {
+    ClientTracer.setDelegate(null);
+    return;
+  }
   const otlpTracesUrl = resolvePrimaryEnvironmentHttpUrl("/api/observability/v1/traces");
   const exportIntervalMs = DEFAULT_EXPORT_INTERVAL_MS;
   const nextConfigKey = `${otlpTracesUrl}|${exportIntervalMs}`;

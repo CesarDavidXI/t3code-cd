@@ -237,6 +237,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
     }),
   );
 
+  it.effect("sends nothing on the work profile even when telemetry is explicitly enabled", () =>
+    Effect.gen(function* () {
+      const env: NodeJS.ProcessEnv = { T3CODE_PROFILE: "work", T3CODE_TELEMETRY_ENABLED: "true" };
+      const batches = yield* sendFor(
+        0,
+        respondWithStatus(204),
+        Effect.gen(function* () {
+          const analytics = yield* AnalyticsService.AnalyticsService;
+          assert.equal(yield* analytics.record("test.work-blocked"), false);
+          yield* analytics.flush;
+        }),
+      ).pipe(Effect.provideService(HostProcess.Environment, env));
+      assert.deepEqual(batches, []);
+    }),
+  );
+
   it.effect("sends an anonymous event under its own id and without the install id", () =>
     Effect.gen(function* () {
       const batches = yield* sendFor(

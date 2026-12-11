@@ -16,7 +16,12 @@ import * as DesktopConfig from "./DesktopConfig.ts";
 import { resolveLinuxDesktopEntryName } from "./DesktopEarlyElectronStartup.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
 import { FORK_APP_BASE_NAME, FORK_APP_ID, FORK_STAGE_LABEL } from "./ForkBranding.ts";
-import { normalizeProfile, readActiveProfile, toDesktopProfileId } from "./DesktopProfile.ts";
+import {
+  isWorkProfile,
+  normalizeProfile,
+  readActiveProfile,
+  toDesktopProfileId,
+} from "./DesktopProfile.ts";
 import type { OtlpProtocol } from "@t3tools/shared/observability";
 
 export interface MakeDesktopEnvironmentInput {
@@ -223,11 +228,11 @@ const make = Effect.fn("desktop.environment.make")(function* (
     devRemoteT3ServerEntryPath: config.devRemoteT3ServerEntryPath,
     configuredBackendPort: config.configuredBackendPort,
     commitHashOverride: config.commitHashOverride,
-    otlpTracesUrl: config.otlpTracesUrl,
-    otlpMetricsUrl: config.otlpMetricsUrl,
-    otlpLogsUrl: config.otlpLogsUrl,
+    otlpTracesUrl: isWorkProfile(profile) ? Option.none() : config.otlpTracesUrl,
+    otlpMetricsUrl: isWorkProfile(profile) ? Option.none() : config.otlpMetricsUrl,
+    otlpLogsUrl: isWorkProfile(profile) ? Option.none() : config.otlpLogsUrl,
     otlpExportIntervalMs: config.otlpExportIntervalMs,
-    otlpHeaders: config.otlpHeaders,
+    otlpHeaders: isWorkProfile(profile) ? Option.none() : config.otlpHeaders,
     otlpProtocol: config.otlpProtocol,
     branding,
     profile,

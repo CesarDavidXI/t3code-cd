@@ -7,6 +7,7 @@ C3 Code is a local fork of T3 Code with distinct blueprint-blue branding and an 
 - **Distinct visual identity:** Uses the blueprint blue icon, `C3 Code` app/product name, and `com.t3tools.c3code` AppUserModelId so it is unmistakably distinct from stock T3 Code and installs under `%LOCALAPPDATA%\Programs\C3 Code` (or `%LOCALAPPDATA%\T3CodeLocalFork`).
 - **Shared T3 directory names for Personal:** Keeps `~/.t3` and `%APPDATA%\t3code-v2` for the default **Personal** profile so existing personal workspaces work out of the box and Linked Environments stay compatible with stock T3 Code.
 - **Isolated Work profile:** Switching to **Work** opens or focuses a concurrent window on `~/.t3-work` and `%APPDATA%\t3code-work` (skipping stock `Local State` safeStorage copy) without restarting or interrupting running agents in Personal, keeping work workspaces and Linked Environments isolated.
+- **Zero telemetry / feedback on Work:** When running the **Work** profile (`T3CODE_PROFILE=work`), all outbound product analytics (`ingest.t3.codes`), OpenTelemetry exports (traces/metrics/logs), T3 Connect relay tracing, and agent feedback (`t3_feedback` tools, feedback cards, and Labs feedback settings) are hard-disabled across desktop, server, WSL backend, and web — even if environment variables or settings files try to enable them.
 
 ## Profiles & Paths
 

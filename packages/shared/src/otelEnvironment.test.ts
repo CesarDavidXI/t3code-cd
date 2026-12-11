@@ -357,6 +357,24 @@ describe("OtelEnvironment", () => {
     }),
   );
 
+  it.effect("hard-disables OTLP and relay tracing on the work profile", () =>
+    Effect.gen(function* () {
+      const otel = yield* load({
+        T3CODE_PROFILE: "work",
+        T3CODE_OTEL_SDK_DISABLED: "false",
+        OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector:4318",
+      });
+      assert.strictEqual(otel.disabled, true);
+      assert.strictEqual(
+        OtelEnvironment.isRelayTracingEnabled({
+          T3CODE_PROFILE: "work",
+          T3CODE_TELEMETRY_ENABLED: "true",
+        }),
+        false,
+      );
+    }),
+  );
+
   describe("layerResourceAttributes", () => {
     it.effect.each([
       { name: "a list that does not decode", raw: "team=%zz", attributes: [] },

@@ -6,6 +6,14 @@ import type { DesktopProfileId } from "@t3tools/contracts";
 export const DEFAULT_PROFILE = "personal" as const;
 export const WORK_PROFILE = "work" as const;
 
+export const WORK_PROFILE_TELEMETRY_ENV = {
+  T3CODE_PROFILE: WORK_PROFILE,
+  T3CODE_TELEMETRY_ENABLED: "false",
+  DO_NOT_TRACK: "1",
+  T3CODE_OTEL_SDK_DISABLED: "true",
+  OTEL_SDK_DISABLED: "true",
+} as const;
+
 const DEFAULT_ACTIVE_PROFILE_FILE = "t3code-active-profile";
 
 /** Lowercase `[a-z0-9-]`; the default profile maps to `undefined` so its paths stay unsuffixed. */
@@ -18,8 +26,12 @@ export function normalizeProfile(value: string | undefined): string | undefined 
   return profile === "" || profile === DEFAULT_PROFILE ? undefined : profile;
 }
 
+export function isWorkProfile(profile: string | undefined): boolean {
+  return normalizeProfile(profile) === WORK_PROFILE;
+}
+
 export function toDesktopProfileId(profile: string | undefined): DesktopProfileId {
-  return normalizeProfile(profile) === WORK_PROFILE ? WORK_PROFILE : DEFAULT_PROFILE;
+  return isWorkProfile(profile) ? WORK_PROFILE : DEFAULT_PROFILE;
 }
 
 export function formatProfileLabel(profile: DesktopProfileId): string {
