@@ -121,7 +121,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
                 Effect.provideService(
                   HttpServerRequest.HttpServerRequest,
                   request.modify({
-                    protocol: "https",
+                    protocol: publicOrigin.protocol === "http:" ? "http" : "https",
                     headers: { ...request.headers, host: publicOrigin.host },
                   }),
                 ),

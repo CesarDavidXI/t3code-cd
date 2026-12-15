@@ -206,48 +206,87 @@ it.effect("rejects a Work peer before sending a Personal pairing code or bearer"
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("holds Work peer links to Tailscale HTTPS and an explicit Work descriptor", () =>
+it.effect(
+  "holds Work peer links to Tailscale HTTPS, loopback, or private LAN and an explicit Work descriptor",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workUrl = "https://box.example.ts.net:8451";
+        const b = yield* servePeer(
+          { ...box, profile: "work" },
+          McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
+          Layer.empty,
+          new URL(workUrl),
+        );
+        const workHttpClient = Layer.effect(
+          HttpClient.HttpClient,
+          Effect.map(HttpClient.HttpClient, (client) =>
+            HttpClient.make((request) => {
+              const url = new URL(request.url);
+              expect(url.origin).toBe(workUrl);
+              return client.execute(
+                HttpClientRequest.setUrl(request, new URL(url.pathname + url.search, b.url)),
+              );
+            }),
+          ),
+        ).pipe(Layer.provide(FetchHttpClient.layer));
+        const a = yield* makeA({ ...laptop, profile: "work" }, undefined, workHttpClient);
+        const pairing = yield* b.auth.issuePairingCredential({
+          access: "auto",
+          purpose: "peer-link",
+        });
+        const input = { pairingCode: pairing.credential, access: "auto" } as const;
+        for (const url of ["https://t3coderelay.com", "http://box.example.ts.net"]) {
+          expect((yield* a.links.link({ ...input, url }).pipe(Effect.flip)).reason).toBe(
+            "incompatible",
+          );
+        }
+        expect(yield* Ref.get(b.probes)).toBe(0);
+
+        yield* Ref.set(b.descriptor, box);
+        expect((yield* a.links.link({ ...input, url: workUrl }).pipe(Effect.flip)).reason).toBe(
+          "incompatible",
+        );
+        yield* Ref.set(b.descriptor, { ...box, profile: "work" });
+        yield* a.links.link({ ...input, url: workUrl });
+        expect((yield* a.links.resolve(box.environmentId)).url).toBe(workUrl);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("allows Work peer links over private LAN addresses", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const workUrl = "https://box.example.ts.net:8451";
-      const b = yield* servePeer(
+      const lanUrl = "http://10.99.0.131:3773";
+      const lanPeer = yield* servePeer(
         { ...box, profile: "work" },
         McpHttpServer.toolkitRegistration(ProbeToolkit, probeHandlers),
         Layer.empty,
-        new URL(workUrl),
+        new URL(lanUrl),
       );
-      const workHttpClient = Layer.effect(
+      const lanHttpClient = Layer.effect(
         HttpClient.HttpClient,
         Effect.map(HttpClient.HttpClient, (client) =>
           HttpClient.make((request) => {
             const url = new URL(request.url);
-            expect(url.origin).toBe(workUrl);
+            expect(url.origin).toBe(lanUrl);
             return client.execute(
-              HttpClientRequest.setUrl(request, new URL(url.pathname + url.search, b.url)),
+              HttpClientRequest.setUrl(request, new URL(url.pathname + url.search, lanPeer.url)),
             );
           }),
         ),
       ).pipe(Layer.provide(FetchHttpClient.layer));
-      const a = yield* makeA({ ...laptop, profile: "work" }, undefined, workHttpClient);
-      const pairing = yield* b.auth.issuePairingCredential({
+      const aLan = yield* makeA({ ...laptop, profile: "work" }, undefined, lanHttpClient);
+      const lanPairing = yield* lanPeer.auth.issuePairingCredential({
         access: "auto",
         purpose: "peer-link",
       });
-      const input = { pairingCode: pairing.credential, access: "auto" } as const;
-      for (const url of ["https://t3coderelay.com", "http://box.example.ts.net", b.url]) {
-        expect((yield* a.links.link({ ...input, url }).pipe(Effect.flip)).reason).toBe(
-          "incompatible",
-        );
-      }
-      expect(yield* Ref.get(b.probes)).toBe(0);
-
-      yield* Ref.set(b.descriptor, box);
-      expect((yield* a.links.link({ ...input, url: workUrl }).pipe(Effect.flip)).reason).toBe(
-        "incompatible",
-      );
-      yield* Ref.set(b.descriptor, { ...box, profile: "work" });
-      yield* a.links.link({ ...input, url: workUrl });
-      expect((yield* a.links.resolve(box.environmentId)).url).toBe(workUrl);
+      yield* aLan.links.link({
+        url: lanUrl,
+        pairingCode: lanPairing.credential,
+        access: "auto",
+      });
+      expect((yield* aLan.links.resolve(box.environmentId)).url).toBe(lanUrl);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

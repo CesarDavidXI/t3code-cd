@@ -41,6 +41,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import {
   isLocalLoopbackHost,
+  isPrivateNetworkHost,
   isTailnetHost,
   normalizeHostname,
 } from "@t3tools/shared/hostClassification";
@@ -192,16 +193,21 @@ const peerOrigin = (url: string, profile: "personal" | "work") => {
       }),
     );
   }
-  if (
-    profile === "work" &&
-    (parsed.protocol !== "https:" || !normalizeHostname(parsed.hostname).endsWith(".ts.net"))
-  ) {
-    return Effect.fail(
-      new PeerLinkError({
-        reason: "incompatible",
-        message: "Work peer links require a Tailscale HTTPS address.",
-      }),
-    );
+  if (profile === "work") {
+    const host = normalizeHostname(parsed.hostname);
+    const allowed =
+      parsed.protocol === "https:"
+        ? host.endsWith(".ts.net") || isPrivateNetworkHost(host)
+        : isPrivateNetworkHost(host) && !host.endsWith(".ts.net");
+    if (!allowed) {
+      return Effect.fail(
+        new PeerLinkError({
+          reason: "incompatible",
+          message: "Work peer links require a Tailscale HTTPS, loopback, or private LAN address.",
+        }),
+      );
+    }
+    return Effect.succeed(parsed.origin);
   }
   if (
     parsed.protocol === "http:" &&
