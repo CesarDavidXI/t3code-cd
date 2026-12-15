@@ -36,7 +36,10 @@ import {
   type AgentSetupStep,
   type WelcomeSetupStep,
 } from "../../onboarding/welcomeSetup.logic";
-import { isFirstClassAgentDriver, welcomeAgentState } from "../../onboarding/welcomePage.logic";
+import {
+  resolveWelcomeVendorCliInstallDriver,
+  welcomeAgentState,
+} from "../../onboarding/welcomePage.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -624,6 +627,7 @@ export function SetupAgentRow({
       key={auth?.flowId ?? "no-flow"}
       environmentId={environmentId}
       provider={provider}
+      settings={settings}
       phase={phase}
       install={install}
       auth={auth}
@@ -649,6 +653,7 @@ function InstallProgressText({ install }: { readonly install: ProviderInstallSta
 function OpenAgentSetup({
   environmentId,
   provider,
+  settings,
   phase,
   install,
   auth,
@@ -662,6 +667,7 @@ function OpenAgentSetup({
 }: {
   readonly environmentId: EnvironmentId;
   readonly provider: ServerProvider;
+  readonly settings: ComputerSettings | null | undefined;
   readonly phase: WelcomeSetupStep;
   readonly install: ProviderInstallState | null;
   readonly auth: ProviderAuthState | null;
@@ -731,6 +737,7 @@ function OpenAgentSetup({
               status={index < current ? "done" : index === current ? "current" : "todo"}
               environmentId={environmentId}
               provider={provider}
+              settings={settings}
               install={install}
               auth={auth}
               authError={authError}
@@ -804,6 +811,7 @@ function StepBody({
   status,
   environmentId,
   provider,
+  settings,
   install,
   auth,
   authError,
@@ -820,6 +828,7 @@ function StepBody({
   readonly status: StepStatus;
   readonly environmentId: EnvironmentId;
   readonly provider: ServerProvider;
+  readonly settings: ComputerSettings | null | undefined;
   readonly install: ProviderInstallState | null;
   readonly auth: ProviderAuthState | null;
   // Why the sign-in state could not load; the sign-in waits for it.
@@ -952,9 +961,9 @@ function StepBody({
       const running = isInstallRunning(install);
       const startError = setup.installErrors.get(instanceId) ?? null;
       const failed = startError !== null || install?.phase === "failed";
-      const command = isFirstClassAgentDriver(provider.driver)
-        ? vendorCliInstallCommand(provider.driver, platform)
-        : null;
+      const installDriver = resolveWelcomeVendorCliInstallDriver(provider, settings);
+      const command =
+        installDriver !== null ? vendorCliInstallCommand(installDriver, platform) : null;
       return (
         <>
           {title}

@@ -10,7 +10,9 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 
-import { getOnboardingProviderState } from "./providerReadiness.logic";
+import { getOnboardingProviderState, isCopilotAcpProvider } from "./providerReadiness.logic";
+
+export { isCopilotAcpProvider };
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
 
@@ -44,14 +46,38 @@ export function welcomeAgentState(
   return state === "checking" && provider.driver === ACP_REGISTRY_DRIVER ? "attention" : state;
 }
 
-/** Claude Code, Codex, and Antigravity head the Welcome page in this order, whatever their state. */
-const FIRST_CLASS_AGENT_DRIVERS = ["claudeAgent", "codex", "antigravity"] as const;
+/** Claude Code, Codex, Antigravity, and GitHub Copilot head the Welcome page in this order, whatever their state. */
+const FIRST_CLASS_AGENT_DRIVERS = ["claudeAgent", "codex", "antigravity", "copilot"] as const;
 export type FirstClassAgentDriver = (typeof FIRST_CLASS_AGENT_DRIVERS)[number];
 export const isFirstClassAgentDriver = (driver: string): driver is FirstClassAgentDriver =>
   (FIRST_CLASS_AGENT_DRIVERS as ReadonlyArray<string>).includes(driver);
 
-const firstClassAgents = (allowed: ReadonlyArray<ServerProvider>) =>
+export function resolveWelcomeVendorCliInstallDriver(
+  provider: ServerProvider,
+  settings?: ComputerSettings | null,
+): FirstClassAgentDriver | null {
+  if (isFirstClassAgentDriver(provider.driver)) return provider.driver;
+  if (isCopilotAcpProvider(provider, settings)) return "copilot";
+  return null;
+}
+
+const firstClassAgents = (
+  allowed: ReadonlyArray<ServerProvider>,
+  settings?: ComputerSettings | null,
+) =>
   FIRST_CLASS_AGENT_DRIVERS.flatMap((driver) => {
+    if (driver === "copilot") {
+      const pick =
+        allowed.find(
+          (provider) =>
+            isCopilotAcpProvider(provider, settings) &&
+            welcomeAgentState(provider, settings) !== "disabled",
+        ) ??
+        allowed.find((provider) => provider.instanceId === driver && provider.driver === driver) ??
+        allowed.find((provider) => provider.driver === driver) ??
+        allowed.find((provider) => isCopilotAcpProvider(provider, settings));
+      return pick === undefined ? [] : [pick];
+    }
     const pick =
       allowed.find((provider) => provider.instanceId === driver && provider.driver === driver) ??
       allowed.find((provider) => provider.driver === driver);
@@ -65,7 +91,8 @@ const firstClassAgents = (allowed: ReadonlyArray<ServerProvider>) =>
 export const welcomeGuidesInstance = (
   allowed: ReadonlyArray<ServerProvider>,
   instanceId: ProviderInstanceId,
-) => firstClassAgents(allowed).some((provider) => provider.instanceId === instanceId);
+  settings?: ComputerSettings | null,
+) => firstClassAgents(allowed, settings).some((provider) => provider.instanceId === instanceId);
 
 /**
  * Splits allowed providers into first-class agents (each driver's default instance, else its
@@ -82,7 +109,7 @@ export function groupWelcomeAgents(
   const found: Array<{ readonly provider: ServerProvider; readonly state: FoundState }> = [];
   const available: ServerProvider[] = [];
   const allowed = (providers ?? []).filter(isAllowed);
-  const firstClass = firstClassAgents(allowed);
+  const firstClass = firstClassAgents(allowed, settings);
   let checking = providers == null;
   let readyCount = 0;
   for (const provider of allowed) {

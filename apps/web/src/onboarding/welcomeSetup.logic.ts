@@ -9,7 +9,12 @@ import {
 } from "@t3tools/contracts";
 
 import { readCodexSetupMode } from "../components/settings/CodexSetupSection.logic";
-import { isBrokenVersion, turnedOnInstance, welcomeAgentState } from "./welcomePage.logic";
+import {
+  isBrokenVersion,
+  isCopilotAcpProvider,
+  turnedOnInstance,
+  welcomeAgentState,
+} from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
 
@@ -59,11 +64,24 @@ export function welcomeSetupStep(
     readCodexSetupMode(settings?.providerInstances[provider.instanceId]?.config) === "managed";
   if (managed && !setupModeLocked) return "turnOn";
   if (isBrokenVersion(provider)) return "done";
+  const isCopilot = provider.driver === "copilot" || isCopilotAcpProvider(provider, settings);
   if (state === "install") {
     // An older server sends no `setup`. One that cannot install this instance, such as one with a
     // custom binary path, leaves it to Settings: the terminal would install the default CLI.
-    if (provider.setup === undefined) return "terminalInstall";
+    // GitHub Copilot has no server-managed installer yet, so it falls back to the terminal install.
+    if (provider.setup === undefined || (isCopilot && !provider.setup.canInstall)) {
+      return "terminalInstall";
+    }
     return provider.setup.canInstall ? "install" : "done";
+  }
+  // An unprepared ACP Copilot instance reports `attention` with `installed: false`.
+  if (
+    state === "attention" &&
+    !provider.installed &&
+    isProviderAvailable(provider) &&
+    isCopilotAcpProvider(provider, settings)
+  ) {
+    return "terminalInstall";
   }
   // Claude Code and Codex report a missing sign-in, so a failed check there may be an API key or
   // endpoint that works; it shows its message instead. Other agents, such as Antigravity, verify

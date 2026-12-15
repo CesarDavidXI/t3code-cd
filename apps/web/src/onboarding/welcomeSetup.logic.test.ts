@@ -153,6 +153,54 @@ describe("welcomeSetupStep", () => {
       "turnOn",
     );
   });
+
+  it("offers actionable setup steps for built-in and ACP GitHub Copilot instances", () => {
+    const builtIn = codex({
+      instanceId: ProviderInstanceId.make("copilot"),
+      driver: ProviderDriverKind.make("copilot"),
+      setup: { canInstall: false, canAuthenticate: false },
+    });
+    expect(welcomeSetupStep({ ...builtIn, ...notInstalled }, undefined, false)).toBe(
+      "terminalInstall",
+    );
+    expect(welcomeSetupStep({ ...builtIn, ...signedOut }, undefined, false)).toBe("terminalSignIn");
+
+    const acpId = ProviderInstanceId.make("acpRegistry_github_copilot");
+    const acp = codex({
+      instanceId: acpId,
+      driver: ProviderDriverKind.make("acpRegistry"),
+      setup: { canInstall: false, canAuthenticate: false },
+    });
+    const acpSettings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
+      providerInstances: {
+        [acpId]: {
+          driver: ProviderDriverKind.make("acpRegistry"),
+          enabled: true,
+          config: { source: "registry", agentId: "github-copilot-cli" },
+        },
+      },
+      projectSettingsOverrides: {},
+    };
+    // Unprepared ACP Copilot reports installed: false with status: warning and auth: unknown.
+    expect(
+      welcomeSetupStep(
+        { ...acp, installed: false, status: "warning", auth: { status: "unknown" } },
+        acpSettings,
+        false,
+      ),
+    ).toBe("terminalInstall");
+    expect(welcomeSetupStep({ ...acp, ...notInstalled }, acpSettings, false)).toBe(
+      "terminalInstall",
+    );
+    expect(welcomeSetupStep({ ...acp, ...signedOut }, acpSettings, false)).toBe("terminalSignIn");
+    expect(
+      welcomeSetupStep(
+        { ...acp, ...signedOut, setup: { canInstall: false, canAuthenticate: true } },
+        acpSettings,
+        false,
+      ),
+    ).toBe("signIn");
+  });
 });
 
 describe("setUpInstance", () => {

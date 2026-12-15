@@ -19,6 +19,11 @@ const VENDOR_CLI_INSTALL_COMMANDS = {
     posix: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
     windows: "irm https://antigravity.google/cli/install.ps1 | iex",
   },
+  copilot: {
+    binary: "copilot",
+    posix: "npm install -g @github/copilot",
+    windows: "npm install -g @github/copilot",
+  },
 } as const;
 
 export type VendorCliInstallDriver = keyof typeof VENDOR_CLI_INSTALL_COMMANDS;
@@ -68,6 +73,8 @@ function vendorCliInstallDirectory(
       return `${localAppData}\\Programs\\OpenAI\\Codex\\bin`;
     case "antigravity":
       return `${localAppData}\\agy\\bin`;
+    case "copilot":
+      return `${read("APPDATA") ?? `${profile}\\AppData\\Roaming`}\\npm`;
   }
 }
 

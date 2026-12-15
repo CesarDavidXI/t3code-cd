@@ -85,4 +85,60 @@ describe("resolveOnboardingProviderLoginCommand", () => {
       ),
     ).toBe("& 'C:\\Program Files\\Codex & Tools\\codex.exe' login");
   });
+
+  it("resolves copilot login for built-in and ACP GitHub Copilot instances", () => {
+    const builtInCopilot: ServerProvider = {
+      ...readyCodex,
+      instanceId: ProviderInstanceId.make("copilot"),
+      driver: ProviderDriverKind.make("copilot"),
+    };
+    expect(
+      resolveOnboardingProviderLoginCommand(builtInCopilot, DEFAULT_SERVER_SETTINGS, "darwin"),
+    ).toBe("copilot login");
+
+    const acpCopilotId = ProviderInstanceId.make("acpRegistry_work_copilot");
+    const acpCopilot: ServerProvider = {
+      ...readyCodex,
+      instanceId: acpCopilotId,
+      driver: ProviderDriverKind.make("acpRegistry"),
+    };
+    expect(
+      resolveOnboardingProviderLoginCommand(
+        acpCopilot,
+        {
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: {
+            [acpCopilotId]: {
+              driver: ProviderDriverKind.make("acpRegistry"),
+              config: { source: "registry", agentId: "github-copilot-cli" },
+            },
+          },
+        },
+        "linux",
+      ),
+    ).toBe("copilot login");
+
+    expect(
+      resolveOnboardingProviderLoginCommand(
+        {
+          ...readyCodex,
+          instanceId: ProviderInstanceId.make("acpRegistry_github_copilot"),
+          driver: ProviderDriverKind.make("acpRegistry"),
+        },
+        {
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: {
+            [ProviderInstanceId.make("acpRegistry_github_copilot")]: {
+              driver: ProviderDriverKind.make("acpRegistry"),
+              config: {
+                source: "local",
+                commandPath: "C:\\Program Files\\GitHub Copilot\\copilot.exe",
+              },
+            },
+          },
+        },
+        "windows",
+      ),
+    ).toBe("& 'C:\\Program Files\\GitHub Copilot\\copilot.exe' login");
+  });
 });

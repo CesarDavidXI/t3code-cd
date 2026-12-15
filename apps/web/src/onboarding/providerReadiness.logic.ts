@@ -1,6 +1,7 @@
 import {
   ClaudeSettings,
   CodexSettings,
+  ProviderDriverKind,
   type ExecutionEnvironmentPlatformOs,
   type ServerProvider,
   type ServerSettings,
@@ -11,6 +12,43 @@ import * as Schema from "effect/Schema";
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
 const SAFE_SHELL_BINARY_PATTERN = /^[A-Za-z0-9_./:\\-]+$/;
+const ACP_REGISTRY_DRIVER = ProviderDriverKind.make("acpRegistry");
+const COPILOT_ACP_AGENT_ID = "github-copilot-cli";
+const COPILOT_ACP_INSTANCE_IDS = new Set<string>([
+  "acpRegistry_github_copilot",
+  COPILOT_ACP_AGENT_ID,
+]);
+
+type ProviderInstanceSettings = Pick<ServerSettings, "providerInstances">;
+
+function readCopilotAcpCommandPath(config: unknown): string | null {
+  if (typeof config !== "object" || config === null || !("commandPath" in config)) return null;
+  const value = config.commandPath;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function isCopilotAcpProvider(
+  provider: ServerProvider,
+  settings?: ProviderInstanceSettings | null,
+): boolean {
+  if (provider.driver !== ACP_REGISTRY_DRIVER) return false;
+  const config = settings?.providerInstances[provider.instanceId]?.config;
+  if (typeof config === "object" && config !== null) {
+    if ("agentId" in config && config.agentId === COPILOT_ACP_AGENT_ID) return true;
+    const commandPath = readCopilotAcpCommandPath(config);
+    if (
+      "source" in config &&
+      config.source === "local" &&
+      commandPath !== null &&
+      /^copilot(\.exe|\.cmd)?$/i.test(commandPath.split(/[\\/]/).pop() ?? "")
+    ) {
+      return true;
+    }
+  }
+  return COPILOT_ACP_INSTANCE_IDS.has(provider.instanceId);
+}
 
 function quoteProviderBinary(
   binaryPath: string,
@@ -44,7 +82,7 @@ export function getOnboardingProviderState(provider: ServerProvider | undefined)
   return "attention";
 }
 
-/** The terminal sign-in command for Claude Code and Codex; other agents have none. */
+/** The terminal sign-in command for Claude Code, Codex, and GitHub Copilot; other agents have none. */
 export function resolveOnboardingProviderLoginCommand(
   provider: ServerProvider,
   settings: ServerSettings,
@@ -62,6 +100,11 @@ export function resolveOnboardingProviderLoginCommand(
     const config = decodeCodexSettings(instance?.config ?? {});
     const binaryPath = Option.isSome(config) ? config.value.binaryPath : "codex";
     return `${quoteProviderBinary(binaryPath, "codex", platform)} login`;
+  }
+
+  if (provider.driver === "copilot" || isCopilotAcpProvider(provider, settings)) {
+    const binaryPath = readCopilotAcpCommandPath(instance?.config) ?? "copilot";
+    return `${quoteProviderBinary(binaryPath, "copilot", platform)} login`;
   }
 
   return null;

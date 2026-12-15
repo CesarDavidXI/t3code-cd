@@ -1,12 +1,22 @@
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { groupWelcomeAgents } from "./welcomePage.logic";
+import {
+  groupWelcomeAgents,
+  resolveWelcomeVendorCliInstallDriver,
+  welcomeAgentState,
+  welcomeGuidesInstance,
+} from "./welcomePage.logic";
 
 function provider(name: string, overrides: Partial<ServerProvider> = {}): ServerProvider {
   return {
-    instanceId: ProviderInstanceId.make(name.toLowerCase()),
-    driver: ProviderDriverKind.make(name.toLowerCase()),
+    instanceId: overrides.instanceId ?? ProviderInstanceId.make(name.toLowerCase()),
+    driver: overrides.driver ?? ProviderDriverKind.make(name.toLowerCase()),
     displayName: name,
     enabled: true,
     installed: true,
@@ -50,11 +60,16 @@ describe("groupWelcomeAgents", () => {
     expect(groups.readyCount).toBe(2);
   });
 
-  it("puts Claude Code, Codex, and Antigravity first in that order, whatever their state", () => {
+  it("puts Claude Code, Codex, Antigravity, and GitHub Copilot first in that order, whatever their state", () => {
     const named = (name: string, driver: string, overrides: Partial<ServerProvider> = {}) =>
       provider(name, { driver: ProviderDriverKind.make(driver), ...overrides });
     const groups = groupWelcomeAgents(
       [
+        named("GitHub Copilot", "copilot", {
+          instanceId: ProviderInstanceId.make("copilot"),
+          enabled: false,
+          status: "disabled",
+        }),
         named("Antigravity", "antigravity", { enabled: false, status: "disabled" }),
         // A second Codex account is listed like any other agent; the default instance leads.
         named("Codex_Work", "codex"),
@@ -72,8 +87,63 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
-    expect(names(groups.firstClass)).toEqual(["Claude", "Codex", "Antigravity"]);
+    expect(names(groups.firstClass)).toEqual(["Claude", "Codex", "Antigravity", "GitHub Copilot"]);
     expect(names(groups.found)).toEqual(["Codex_Work", "Pi"]);
     expect(groups.readyCount).toBe(3);
+  });
+
+  it("prefers an enabled ACP GitHub Copilot instance over built-in copilot for the first-class slot", () => {
+    const builtIn = provider("GitHub Copilot (SDK)", {
+      instanceId: ProviderInstanceId.make("copilot"),
+      driver: ProviderDriverKind.make("copilot"),
+      enabled: false,
+      status: "disabled",
+    });
+    const acpWork = provider("GitHub Copilot (Work)", {
+      instanceId: ProviderInstanceId.make("acpRegistry_work_copilot"),
+      driver: ProviderDriverKind.make("acpRegistry"),
+      installed: false,
+      status: "warning",
+      auth: { status: "unknown" },
+    });
+    const settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
+      providerInstances: {
+        [acpWork.instanceId]: {
+          driver: ProviderDriverKind.make("acpRegistry"),
+          enabled: true,
+          config: { source: "registry", agentId: "github-copilot-cli" },
+        },
+      },
+      projectSettingsOverrides: {},
+    };
+
+    const groups = groupWelcomeAgents([builtIn, acpWork], settings, nameOf, allowAll);
+
+    expect(groups.firstClass.map((entry) => entry.instanceId)).toEqual([acpWork.instanceId]);
+    expect(groups.available.map((entry) => entry.instanceId)).toEqual([builtIn.instanceId]);
+    expect(welcomeAgentState(acpWork, settings)).toBe("attention");
+    expect(welcomeGuidesInstance([builtIn, acpWork], acpWork.instanceId, settings)).toBe(true);
+    expect(welcomeGuidesInstance([builtIn, acpWork], builtIn.instanceId, settings)).toBe(false);
+    expect(resolveWelcomeVendorCliInstallDriver(acpWork, settings)).toBe("copilot");
+  });
+
+  it("falls back to built-in copilot when an ACP GitHub Copilot instance is disabled", () => {
+    const builtIn = provider("GitHub Copilot", {
+      instanceId: ProviderInstanceId.make("copilot"),
+      driver: ProviderDriverKind.make("copilot"),
+      enabled: false,
+      status: "disabled",
+    });
+    const acpDisabled = provider("GitHub Copilot (ACP)", {
+      instanceId: ProviderInstanceId.make("acpRegistry_github_copilot"),
+      driver: ProviderDriverKind.make("acpRegistry"),
+      enabled: false,
+      status: "disabled",
+    });
+
+    const groups = groupWelcomeAgents([acpDisabled, builtIn], undefined, nameOf, allowAll);
+
+    expect(groups.firstClass.map((entry) => entry.instanceId)).toEqual([builtIn.instanceId]);
+    expect(resolveWelcomeVendorCliInstallDriver(acpDisabled)).toBe("copilot");
   });
 });
