@@ -18,7 +18,11 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
-import { createEnvironmentRpcCommand, createEnvironmentSubscriptionAtomFamily } from "./runtime.ts";
+import {
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentSubscriptionAtomFamily,
+} from "./runtime.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
@@ -519,6 +523,39 @@ export function createVcsEnvironmentAtoms<R, E>(
       scheduler: vcsCommandScheduler,
       concurrency: vcsCommandConcurrency,
       onSettled: invalidateRefs,
+    }),
+    fetch: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:fetch",
+      tag: WS_METHODS.vcsFetch,
+      scheduler: vcsCommandScheduler,
+      concurrency: vcsCommandConcurrency,
+      onSettled: invalidateRefs,
+    }),
+    commitGraph: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:vcs:commit-graph",
+      tag: WS_METHODS.vcsGetCommitGraph,
+      staleTimeMs: 5_000,
+    }),
+    loadCommitGraphPage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:commit-graph-page",
+      tag: WS_METHODS.vcsGetCommitGraph,
+    }),
+    workingTreeChanges: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:vcs:working-tree-changes",
+      tag: WS_METHODS.vcsGetWorkingTreeChanges,
+      staleTimeMs: 3_000,
+    }),
+    stageFiles: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:stage-files",
+      tag: WS_METHODS.vcsStageFiles,
+      scheduler: vcsCommandScheduler,
+      concurrency: vcsCommandConcurrency,
+    }),
+    unstageFiles: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:vcs:unstage-files",
+      tag: WS_METHODS.vcsUnstageFiles,
+      scheduler: vcsCommandScheduler,
+      concurrency: vcsCommandConcurrency,
     }),
     refreshStatus: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:vcs:refresh-status",

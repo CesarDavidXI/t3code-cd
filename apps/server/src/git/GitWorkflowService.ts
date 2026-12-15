@@ -27,6 +27,12 @@ import {
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
   type VcsStatusResult,
+  type VcsCommitGraphInput,
+  type VcsCommitGraphResult,
+  type VcsWorkingTreeChangesInput,
+  type VcsWorkingTreeChangesResult,
+  type VcsStageFilesInput,
+  type VcsUnstageFilesInput,
 } from "@t3tools/contracts";
 
 import { trimAsciiWhitespace } from "@t3tools/contracts";
@@ -77,6 +83,15 @@ export class GitWorkflowService extends Context.Service<
     /** The checkout's own HEAD file, inside a linked worktree's admin directory when there is one. */
     readonly headPath: (cwd: string) => Effect.Effect<string | null, never>;
     readonly pullCurrentBranch: (cwd: string) => Effect.Effect<VcsPullResult, GitCommandError>;
+    readonly fetchPrimaryRemote: (cwd: string) => Effect.Effect<void, GitCommandError>;
+    readonly getCommitGraph: (
+      input: VcsCommitGraphInput,
+    ) => Effect.Effect<VcsCommitGraphResult, GitCommandError>;
+    readonly getWorkingTreeChanges: (
+      input: VcsWorkingTreeChangesInput,
+    ) => Effect.Effect<VcsWorkingTreeChangesResult, GitCommandError>;
+    readonly stageFiles: (input: VcsStageFilesInput) => Effect.Effect<void, GitCommandError>;
+    readonly unstageFiles: (input: VcsUnstageFilesInput) => Effect.Effect<void, GitCommandError>;
     readonly autoPullDefaultBranch: (
       cwd: string,
       expectedBranch: string,
@@ -630,6 +645,51 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     renameBranch: Effect.fn("GitWorkflowService.renameBranch")(function (input) {
       return ensureGit("GitWorkflowService.renameBranch", input.cwd).pipe(
         Effect.andThen(git.renameBranch(input)),
+      );
+    }),
+    fetchPrimaryRemote: Effect.fn("GitWorkflowService.fetchPrimaryRemote")(function* (cwd) {
+      yield* ensureGitCommand("GitWorkflowService.fetchPrimaryRemote", cwd);
+      const remoteName = yield* git.resolvePrimaryRemoteName(cwd);
+      yield* git.fetchRemote({ cwd, remoteName });
+    }),
+    getCommitGraph: Effect.fn("GitWorkflowService.getCommitGraph")(function* (input) {
+      const isRepo = yield* detectGitRepositoryForCommand(
+        "GitWorkflowService.getCommitGraph",
+        input.cwd,
+      );
+      if (!isRepo) {
+        return {
+          commits: [],
+          headSha: null,
+          currentBranch: null,
+          repoLabel: input.cwd,
+          nextCursor: null,
+        };
+      }
+      return yield* git.getCommitGraph(input);
+    }),
+    getWorkingTreeChanges: Effect.fn("GitWorkflowService.getWorkingTreeChanges")(function* (input) {
+      const isRepo = yield* detectGitRepositoryForCommand(
+        "GitWorkflowService.getWorkingTreeChanges",
+        input.cwd,
+      );
+      if (!isRepo) {
+        return { staged: [], unstaged: [], untracked: [] };
+      }
+      return yield* git.getWorkingTreeChanges(input);
+    }),
+    stageFiles: Effect.fn("GitWorkflowService.stageFiles")(function (input) {
+      return ensureGitCommand("GitWorkflowService.stageFiles", input.cwd).pipe(
+        Effect.flatMap((handle) =>
+          withCheckoutLease(handle.repository.rootPath, git.stageFiles(input)),
+        ),
+      );
+    }),
+    unstageFiles: Effect.fn("GitWorkflowService.unstageFiles")(function (input) {
+      return ensureGitCommand("GitWorkflowService.unstageFiles", input.cwd).pipe(
+        Effect.flatMap((handle) =>
+          withCheckoutLease(handle.repository.rootPath, git.unstageFiles(input)),
+        ),
       );
     }),
   });

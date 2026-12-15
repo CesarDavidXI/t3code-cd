@@ -10644,3 +10644,151 @@ it.effect("reads the current default branch for remote status in the upstream lo
     }),
   ).pipe(Effect.provide(layerTest)),
 );
+
+it.effect(
+  "getCommitGraph returns decorated commits, merge parents, scope filtering, and pagination",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const remoteDir = yield* makeTmpDir();
+        yield* git(remoteDir, ["init", "--bare", "--initial-branch=main"]);
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        yield* git(cwd, ["remote", "add", "origin", remoteDir]);
+        yield* git(cwd, ["push", "-u", "origin", "HEAD:main"]);
+
+        // Create a side branch commit that is NOT on HEAD when we switch back.
+        yield* git(cwd, ["checkout", "-b", "feature/side"]);
+        yield* fs.writeFileString(path.join(cwd, "side.txt"), "side\n");
+        yield* git(cwd, ["add", "side.txt"]);
+        yield* git(cwd, ["commit", "-m", "side branch commit"]);
+
+        // Switch back to main, create a commit, and merge a second branch so we get a 2-parent merge commit.
+        yield* git(cwd, ["checkout", "main"]);
+        yield* git(cwd, ["checkout", "-b", "feature/merged"]);
+        yield* fs.writeFileString(path.join(cwd, "merged.txt"), "merged\n");
+        yield* git(cwd, ["add", "merged.txt"]);
+        yield* git(cwd, ["commit", "-m", "merged branch commit"]);
+        yield* git(cwd, ["checkout", "main"]);
+        yield* fs.writeFileString(path.join(cwd, "main.txt"), "main\n");
+        yield* git(cwd, ["add", "main.txt"]);
+        yield* git(cwd, ["commit", "-m", "main commit"]);
+        yield* git(cwd, ["merge", "--no-ff", "feature/merged", "-m", "merge feature/merged"]);
+        yield* git(cwd, ["tag", "v1.0.0"]);
+
+        const allGraph = yield* driver.getCommitGraph({ cwd, scope: "all", limit: 20 });
+        assert.strictEqual(allGraph.currentBranch, "main");
+        assert.strictEqual(allGraph.repoLabel, path.basename(cwd));
+        assert.strictEqual(allGraph.nextCursor, null);
+        assert.isTrue(allGraph.commits.some((commit) => commit.subject === "side branch commit"));
+
+        const headCommit = allGraph.commits.find((commit) => commit.isHead);
+        assert.isDefined(headCommit);
+        assert.strictEqual(headCommit.subject, "merge feature/merged");
+        assert.strictEqual(headCommit.parents.length, 2);
+        assert.isTrue(
+          headCommit.refs.some(
+            (ref) => ref.kind === "local" && ref.name === "main" && ref.isCurrent,
+          ),
+        );
+        assert.isTrue(headCommit.refs.some((ref) => ref.kind === "tag" && ref.name === "v1.0.0"));
+        assert.isTrue(
+          allGraph.commits.some((commit) =>
+            commit.refs.some((ref) => ref.kind === "remote" && ref.name === "origin/main"),
+          ),
+        );
+
+        const currentOnly = yield* driver.getCommitGraph({ cwd, scope: "current", limit: 20 });
+        assert.isFalse(
+          currentOnly.commits.some((commit) => commit.subject === "side branch commit"),
+        );
+
+        const page1 = yield* driver.getCommitGraph({ cwd, scope: "current", limit: 2 });
+        assert.strictEqual(page1.commits.length, 2);
+        assert.strictEqual(page1.nextCursor, 2);
+        const page2 = yield* driver.getCommitGraph({
+          cwd,
+          scope: "current",
+          limit: 2,
+          cursor: page1.nextCursor ?? undefined,
+        });
+        assert.isAbove(page2.commits.length, 0);
+        assert.notStrictEqual(page1.commits[0]?.sha, page2.commits[0]?.sha);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "getWorkingTreeChanges, stageFiles, and unstageFiles manage staged, unstaged, and untracked files",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+
+        yield* fs.writeFileString(path.join(cwd, "README.md"), "updated content\n");
+        yield* fs.writeFileString(path.join(cwd, "new-file.txt"), "hello\n");
+
+        const initial = yield* driver.getWorkingTreeChanges({ cwd });
+        assert.strictEqual(initial.staged.length, 0);
+        assert.deepStrictEqual(
+          initial.unstaged.map((entry) => ({ path: entry.path, status: entry.status })),
+          [{ path: "README.md", status: "M" }],
+        );
+        assert.deepStrictEqual(
+          initial.untracked.map((entry) => ({ path: entry.path, status: entry.status })),
+          [{ path: "new-file.txt", status: "?" }],
+        );
+
+        yield* driver.stageFiles({ cwd, paths: ["new-file.txt"] });
+        const afterSingleStage = yield* driver.getWorkingTreeChanges({ cwd });
+        assert.deepStrictEqual(
+          afterSingleStage.staged.map((entry) => ({ path: entry.path, status: entry.status })),
+          [{ path: "new-file.txt", status: "A" }],
+        );
+        assert.strictEqual(afterSingleStage.untracked.length, 0);
+
+        yield* driver.stageFiles({ cwd });
+        const afterStageAll = yield* driver.getWorkingTreeChanges({ cwd });
+        assert.strictEqual(afterStageAll.staged.length, 2);
+        assert.strictEqual(afterStageAll.unstaged.length, 0);
+
+        yield* driver.unstageFiles({ cwd, paths: ["README.md"] });
+        const afterSingleUnstage = yield* driver.getWorkingTreeChanges({ cwd });
+        assert.deepStrictEqual(
+          afterSingleUnstage.staged.map((entry) => entry.path),
+          ["new-file.txt"],
+        );
+        assert.deepStrictEqual(
+          afterSingleUnstage.unstaged.map((entry) => entry.path),
+          ["README.md"],
+        );
+
+        yield* driver.unstageFiles({ cwd });
+        const afterUnstageAll = yield* driver.getWorkingTreeChanges({ cwd });
+        assert.strictEqual(afterUnstageAll.staged.length, 0);
+        assert.strictEqual(afterUnstageAll.unstaged.length, 1);
+        assert.strictEqual(afterUnstageAll.untracked.length, 1);
+
+        // Unborn repository unstage fallback (no HEAD commit yet).
+        const unbornDir = yield* makeTmpDir();
+        yield* git(unbornDir, ["init", "--initial-branch=main"]);
+        yield* fs.writeFileString(path.join(unbornDir, "first.txt"), "first\n");
+        yield* driver.stageFiles({ cwd: unbornDir, paths: ["first.txt"] });
+        assert.strictEqual(
+          (yield* driver.getWorkingTreeChanges({ cwd: unbornDir })).staged.length,
+          1,
+        );
+        yield* driver.unstageFiles({ cwd: unbornDir, paths: ["first.txt"] });
+        const afterUnbornUnstage = yield* driver.getWorkingTreeChanges({ cwd: unbornDir });
+        assert.strictEqual(afterUnbornUnstage.staged.length, 0);
+        assert.strictEqual(afterUnbornUnstage.untracked.length, 1);
+      }),
+    ).pipe(Effect.provide(layerTest)),
+);

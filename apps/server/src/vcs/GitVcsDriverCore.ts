@@ -39,8 +39,16 @@ import {
   type ReviewDiffFileStat,
   type ReviewDiffPreviewSource,
   trimAsciiWhitespace,
+  type VcsCommitGraphEntry,
+  type VcsCommitGraphInput,
+  type VcsCommitGraphRef,
   type VcsCreateWorktreeInput,
   type VcsRef,
+  type VcsStageFilesInput,
+  type VcsUnstageFilesInput,
+  type VcsWorkingTreeChange,
+  type VcsWorkingTreeChangesInput,
+  type VcsWorkingTreeFileStatus,
 } from "@t3tools/contracts";
 import { createLegacyTextEncodingDetector } from "@t3tools/shared/filePreview";
 import { dedupeRemoteBranchesWithLocalMatches, refSearchMatches } from "@t3tools/shared/git";
@@ -6748,6 +6756,291 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     };
   });
 
+  const parseCommitGraphDecorations = (
+    rawDecorations: string,
+  ): { isHead: boolean; refs: Array<VcsCommitGraphRef> } => {
+    const trimmed = rawDecorations.trim();
+    if (trimmed.length === 0) return { isHead: false, refs: [] };
+    let isHead = false;
+    const refs: Array<VcsCommitGraphRef> = [];
+    for (const part of trimmed.split(",")) {
+      const token = part.trim();
+      if (token.length === 0) continue;
+      if (token === "HEAD") {
+        isHead = true;
+        continue;
+      }
+      if (token.startsWith("HEAD -> ")) {
+        isHead = true;
+        const target = token.slice("HEAD -> ".length).trim();
+        if (target.startsWith("refs/heads/")) {
+          refs.push({
+            name: target.slice("refs/heads/".length),
+            kind: "local",
+            isCurrent: true,
+          });
+        } else if (target.length > 0) {
+          refs.push({ name: target, kind: "local", isCurrent: true });
+        }
+        continue;
+      }
+      if (token.startsWith("tag: ")) {
+        const tag = token.slice("tag: ".length).trim();
+        const name = tag.startsWith("refs/tags/") ? tag.slice("refs/tags/".length) : tag;
+        if (name.length > 0) {
+          refs.push({ name, kind: "tag", isCurrent: false });
+        }
+        continue;
+      }
+      if (token.startsWith("refs/heads/")) {
+        const name = token.slice("refs/heads/".length);
+        if (name.length > 0) {
+          refs.push({ name, kind: "local", isCurrent: false });
+        }
+        continue;
+      }
+      if (token.startsWith("refs/remotes/")) {
+        const name = token.slice("refs/remotes/".length);
+        if (name.length > 0 && !name.endsWith("/HEAD")) {
+          refs.push({ name, kind: "remote", isCurrent: false });
+        }
+      }
+    }
+    refs.sort((left, right) => {
+      if (left.isCurrent !== right.isCurrent) return left.isCurrent ? -1 : 1;
+      const rank = (kind: VcsCommitGraphRef["kind"]) =>
+        kind === "local" ? 0 : kind === "remote" ? 1 : 2;
+      const rankDiff = rank(left.kind) - rank(right.kind);
+      if (rankDiff !== 0) return rankDiff;
+      return left.name.localeCompare(right.name);
+    });
+    return { isHead, refs };
+  };
+
+  const getCommitGraph = Effect.fn("getCommitGraph")(function* (input: VcsCommitGraphInput) {
+    const repository = yield* resolveReviewRepository(input.cwd, true);
+    const fallbackLabel = path.basename(path.resolve(input.cwd)) || input.cwd;
+    if (!repository?.worktreeRoot) {
+      return {
+        commits: [],
+        headSha: null,
+        currentBranch: null,
+        repoLabel: fallbackLabel,
+        nextCursor: null,
+      };
+    }
+    const cwd = repository.worktreeRoot;
+    const repoLabel = path.basename(cwd) || fallbackLabel;
+    const head = yield* executeGit(
+      "GitVcsDriver.getCommitGraph.head",
+      cwd,
+      ["rev-parse", "--verify", "--quiet", "HEAD"],
+      { allowNonZeroExit: true },
+    );
+    const headSha =
+      head.exitCode === 0 && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(head.stdout.trim())
+        ? head.stdout.trim()
+        : null;
+    if (head.exitCode !== 0 && !(head.exitCode === 1 && head.stderr.trim() === "")) {
+      return yield* reviewCommitError(cwd, "Could not resolve HEAD for commit graph.");
+    }
+    if (headSha === null && input.scope === "current") {
+      return {
+        commits: [],
+        headSha: null,
+        currentBranch: repository.currentBranch,
+        repoLabel,
+        nextCursor: null,
+      };
+    }
+    const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+    const cursor = Math.max(input.cursor ?? 0, 0);
+    const scope = input.scope ?? "all";
+    const logArgs = [
+      "log",
+      "-z",
+      "--no-notes",
+      "--no-show-signature",
+      "--encoding=UTF-8",
+      "--parents",
+      "--decorate=full",
+      "--topo-order",
+      "--format=%H%x00%P%x00%s%x00%an%x00%cI%x00%D",
+      ...(cursor > 0 ? [`--skip=${cursor}`] : []),
+      `--max-count=${limit + 1}`,
+      ...(scope === "all" ? ["--all"] : ["HEAD"]),
+    ];
+    const result = yield* executeGit("GitVcsDriver.getCommitGraph", cwd, logArgs, {
+      allowNonZeroExit: true,
+      maxOutputBytes: REVIEW_BRANCH_COMMIT_MAX_OUTPUT_BYTES * 4,
+      appendTruncationMarker: true,
+    });
+    if (result.exitCode !== 0) {
+      // An empty repository with no commits yet exits 128 on `git log --all` or `HEAD`.
+      if (headSha === null) {
+        return {
+          commits: [],
+          headSha: null,
+          currentBranch: repository.currentBranch,
+          repoLabel,
+          nextCursor: null,
+        };
+      }
+      return yield* reviewCommitError(cwd, "Could not read commit history graph.");
+    }
+    const fields = result.stdout.split("\0");
+    const completeFieldCount = fields.length - 1;
+    const commits: Array<VcsCommitGraphEntry> = [];
+    for (let index = 0; index + 5 < completeFieldCount && commits.length <= limit; index += 6) {
+      const sha = fields[index];
+      const parentsRaw = fields[index + 1];
+      const subject = fields[index + 2];
+      const authorName = fields[index + 3];
+      const committedAt = fields[index + 4];
+      const decorationsRaw = fields[index + 5];
+      if (
+        !sha ||
+        parentsRaw === undefined ||
+        subject === undefined ||
+        authorName === undefined ||
+        !committedAt ||
+        decorationsRaw === undefined ||
+        !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)
+      ) {
+        return yield* reviewCommitError(cwd, "Could not parse commit history graph metadata.");
+      }
+      const parents =
+        parentsRaw.trim().length === 0 ? [] : parentsRaw.trim().split(/\s+/).filter(Boolean);
+      const parsedDecorations = parseCommitGraphDecorations(decorationsRaw);
+      commits.push({
+        sha,
+        shortSha: sha.slice(0, 7),
+        parents,
+        subject: truncateReviewSubject(subject),
+        authorName: authorName.trim() || "Unknown",
+        committedAt,
+        isHead: parsedDecorations.isHead || (headSha !== null && sha === headSha),
+        refs: parsedDecorations.refs,
+      });
+    }
+    const hasMore = commits.length > limit || result.stdoutTruncated;
+    return {
+      commits: commits.slice(0, limit),
+      headSha,
+      currentBranch: repository.currentBranch,
+      repoLabel,
+      nextCursor: hasMore ? cursor + Math.min(commits.length, limit) : null,
+    };
+  });
+
+  const toWorkingTreeFileStatus = (code: string): VcsWorkingTreeFileStatus => {
+    switch (code) {
+      case "M":
+      case "A":
+      case "D":
+      case "R":
+      case "C":
+      case "U":
+        return code;
+      case "?":
+        return "?";
+      default:
+        return "M";
+    }
+  };
+
+  const getWorkingTreeChanges = Effect.fn("getWorkingTreeChanges")(function* (
+    input: VcsWorkingTreeChangesInput,
+  ) {
+    const repository = yield* resolveReviewRepository(input.cwd, true);
+    if (!repository?.worktreeRoot) {
+      return { staged: [], unstaged: [], untracked: [] };
+    }
+    const cwd = repository.worktreeRoot;
+    const result = yield* executeGit(
+      "GitVcsDriver.getWorkingTreeChanges",
+      cwd,
+      [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "status", "--porcelain=v1", "-z", "-uall"],
+      { maxOutputBytes: REVIEW_BRANCH_COMMIT_MAX_OUTPUT_BYTES * 4 },
+    );
+    const entries = result.stdout.split("\0");
+    const staged: Array<VcsWorkingTreeChange> = [];
+    const unstaged: Array<VcsWorkingTreeChange> = [];
+    const untracked: Array<VcsWorkingTreeChange> = [];
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      if (!entry || entry.length < 4) continue;
+      const x = entry[0] ?? " ";
+      const y = entry[1] ?? " ";
+      const filePath = entry.slice(3);
+      if (filePath.length === 0) continue;
+      let previousPath: string | undefined;
+      if (x === "R" || x === "C" || y === "R" || y === "C") {
+        const nextEntry = entries[index + 1];
+        if (nextEntry && nextEntry.length > 0) {
+          previousPath = nextEntry;
+          index += 1;
+        }
+      }
+      if (x === "?" && y === "?") {
+        untracked.push({ path: filePath, status: "?" });
+        continue;
+      }
+      if (x !== " " && x !== "?") {
+        staged.push({
+          path: filePath,
+          ...(previousPath !== undefined ? { previousPath } : {}),
+          status: toWorkingTreeFileStatus(x),
+        });
+      }
+      if (y !== " " && y !== "?") {
+        unstaged.push({
+          path: filePath,
+          status: toWorkingTreeFileStatus(y),
+        });
+      }
+    }
+    return { staged, unstaged, untracked };
+  });
+
+  const stageFiles = Effect.fn("stageFiles")(function* (input: VcsStageFilesInput) {
+    const repository = yield* resolveReviewRepository(input.cwd, true);
+    const cwd = repository?.worktreeRoot ?? input.cwd;
+    const args =
+      input.paths !== undefined && input.paths.length > 0
+        ? [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "add", "-A", "--", ...input.paths]
+        : [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "add", "-A"];
+    yield* executeGit("GitVcsDriver.stageFiles", cwd, args);
+  });
+
+  const unstageFiles = Effect.fn("unstageFiles")(function* (input: VcsUnstageFilesInput) {
+    const repository = yield* resolveReviewRepository(input.cwd, true);
+    const cwd = repository?.worktreeRoot ?? input.cwd;
+    const head = yield* executeGit(
+      "GitVcsDriver.unstageFiles.head",
+      cwd,
+      ["rev-parse", "--verify", "--quiet", "HEAD"],
+      { allowNonZeroExit: true },
+    );
+    const hasHead = head.exitCode === 0;
+    const args = hasHead
+      ? input.paths !== undefined && input.paths.length > 0
+        ? [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "reset", "--quiet", "HEAD", "--", ...input.paths]
+        : [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "reset", "--quiet", "HEAD"]
+      : input.paths !== undefined && input.paths.length > 0
+        ? [
+            ...WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+            "rm",
+            "--cached",
+            "--quiet",
+            "-r",
+            "--",
+            ...input.paths,
+          ]
+        : [...WORKSPACE_GIT_HARDENED_CONFIG_ARGS, "rm", "--cached", "--quiet", "-r", "."];
+    yield* executeGit("GitVcsDriver.unstageFiles", cwd, args);
+  });
+
   type ReviewTrackedDiff = {
     readonly stdout: string;
     readonly stdoutTruncated: boolean;
@@ -10620,6 +10913,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     getReviewBranchCommits,
     getReviewDiffPreview,
     getReviewDiffFileContents,
+    getCommitGraph,
+    getWorkingTreeChanges,
+    stageFiles,
+    unstageFiles,
     readConfigValue,
     readBranchBase,
     resolveBranchName,

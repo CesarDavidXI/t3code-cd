@@ -213,6 +213,13 @@ import {
   VcsStatusSubscriptionInput,
   VcsRefreshStatusResponse,
   VcsStatusStreamEvent,
+  VcsCommitGraphInput,
+  VcsCommitGraphResult,
+  VcsWorkingTreeChangesInput,
+  VcsWorkingTreeChangesResult,
+  VcsStageFilesInput,
+  VcsUnstageFilesInput,
+  VcsFetchInput,
 } from "./git.ts";
 import {
   ReviewBranchCommitsInput,
@@ -603,6 +610,11 @@ export const WS_METHODS = {
   providerInstallRemove: "provider.install.remove",
 
   vcsPull: "vcs.pull",
+  vcsFetch: "vcs.fetch",
+  vcsGetCommitGraph: "vcs.getCommitGraph",
+  vcsGetWorkingTreeChanges: "vcs.getWorkingTreeChanges",
+  vcsStageFiles: "vcs.stageFiles",
+  vcsUnstageFiles: "vcs.unstageFiles",
   vcsRefreshStatus: "vcs.refreshStatus",
   vcsListRefs: "vcs.listRefs",
   vcsCreateWorktree: "vcs.createWorktree",
@@ -2153,6 +2165,36 @@ const WsVcsPullRpc = Rpc.make(WS_METHODS.vcsPull, {
   error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsVcsFetchRpc = Rpc.make(WS_METHODS.vcsFetch, {
+  payload: VcsFetchInput,
+  success: Schema.Void,
+  error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsGetCommitGraphRpc = Rpc.make(WS_METHODS.vcsGetCommitGraph, {
+  payload: VcsCommitGraphInput,
+  success: VcsCommitGraphResult,
+  error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsGetWorkingTreeChangesRpc = Rpc.make(WS_METHODS.vcsGetWorkingTreeChanges, {
+  payload: VcsWorkingTreeChangesInput,
+  success: VcsWorkingTreeChangesResult,
+  error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsStageFilesRpc = Rpc.make(WS_METHODS.vcsStageFiles, {
+  payload: VcsStageFilesInput,
+  success: Schema.Void,
+  error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
+});
+
+const WsVcsUnstageFilesRpc = Rpc.make(WS_METHODS.vcsUnstageFiles, {
+  payload: VcsUnstageFilesInput,
+  success: Schema.Void,
+  error: Schema.Union([GitCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsVcsRefreshStatusRpc = Rpc.make(WS_METHODS.vcsRefreshStatus, {
   payload: Schema.Struct({
     ...VcsStatusInput.fields,
@@ -3031,6 +3073,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeWorktreeSetupRpc,
   WsWorktreeSetupCancelRpc,
   WsVcsPullRpc,
+  WsVcsFetchRpc,
+  WsVcsGetCommitGraphRpc,
+  WsVcsGetWorkingTreeChangesRpc,
+  WsVcsStageFilesRpc,
+  WsVcsUnstageFilesRpc,
   WsVcsRefreshStatusRpc,
   WsGitRunStackedActionRpc,
   WsGitResolvePullRequestRpc,

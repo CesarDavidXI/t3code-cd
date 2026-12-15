@@ -551,3 +551,86 @@ export const GitActionProgressEvent = Schema.Union([
   GitActionFailedEvent,
 ]);
 export type GitActionProgressEvent = typeof GitActionProgressEvent.Type;
+
+const GIT_COMMIT_GRAPH_MAX_LIMIT = 200;
+
+export const VcsCommitGraphScope = Schema.Literals(["all", "current"]);
+export type VcsCommitGraphScope = typeof VcsCommitGraphScope.Type;
+
+export const VcsCommitGraphRefKind = Schema.Literals(["local", "remote", "tag"]);
+export type VcsCommitGraphRefKind = typeof VcsCommitGraphRefKind.Type;
+
+export const VcsCommitGraphRef = Schema.Struct({
+  name: Schema.String,
+  kind: VcsCommitGraphRefKind,
+  isCurrent: Schema.Boolean,
+});
+export type VcsCommitGraphRef = typeof VcsCommitGraphRef.Type;
+
+export const VcsCommitGraphEntry = Schema.Struct({
+  sha: Schema.String,
+  shortSha: Schema.String,
+  parents: Schema.Array(Schema.String),
+  subject: Schema.String,
+  authorName: Schema.String,
+  committedAt: Schema.String,
+  isHead: Schema.Boolean,
+  refs: Schema.Array(VcsCommitGraphRef),
+});
+export type VcsCommitGraphEntry = typeof VcsCommitGraphEntry.Type;
+
+export const VcsCommitGraphInput = Schema.Struct({
+  cwd: NonBlankString,
+  scope: Schema.optional(VcsCommitGraphScope),
+  limit: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(GIT_COMMIT_GRAPH_MAX_LIMIT))),
+  cursor: Schema.optional(NonNegativeInt),
+});
+export type VcsCommitGraphInput = typeof VcsCommitGraphInput.Type;
+
+export const VcsCommitGraphResult = Schema.Struct({
+  commits: Schema.Array(VcsCommitGraphEntry),
+  headSha: Schema.NullOr(Schema.String),
+  currentBranch: Schema.NullOr(Schema.String),
+  repoLabel: Schema.String,
+  nextCursor: Schema.NullOr(NonNegativeInt),
+});
+export type VcsCommitGraphResult = typeof VcsCommitGraphResult.Type;
+
+export const VcsWorkingTreeFileStatus = Schema.Literals(["M", "A", "D", "R", "C", "U", "?"]);
+export type VcsWorkingTreeFileStatus = typeof VcsWorkingTreeFileStatus.Type;
+
+export const VcsWorkingTreeChange = Schema.Struct({
+  path: GitFilePath,
+  previousPath: Schema.optional(GitFilePath),
+  status: VcsWorkingTreeFileStatus,
+});
+export type VcsWorkingTreeChange = typeof VcsWorkingTreeChange.Type;
+
+export const VcsWorkingTreeChangesInput = Schema.Struct({
+  cwd: NonBlankString,
+});
+export type VcsWorkingTreeChangesInput = typeof VcsWorkingTreeChangesInput.Type;
+
+export const VcsWorkingTreeChangesResult = Schema.Struct({
+  staged: Schema.Array(VcsWorkingTreeChange),
+  unstaged: Schema.Array(VcsWorkingTreeChange),
+  untracked: Schema.Array(VcsWorkingTreeChange),
+});
+export type VcsWorkingTreeChangesResult = typeof VcsWorkingTreeChangesResult.Type;
+
+export const VcsStageFilesInput = Schema.Struct({
+  cwd: NonBlankString,
+  paths: Schema.optional(Schema.Array(GitFilePath)),
+});
+export type VcsStageFilesInput = typeof VcsStageFilesInput.Type;
+
+export const VcsUnstageFilesInput = Schema.Struct({
+  cwd: NonBlankString,
+  paths: Schema.optional(Schema.Array(GitFilePath)),
+});
+export type VcsUnstageFilesInput = typeof VcsUnstageFilesInput.Type;
+
+export const VcsFetchInput = Schema.Struct({
+  cwd: NonBlankString,
+});
+export type VcsFetchInput = typeof VcsFetchInput.Type;

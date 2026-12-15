@@ -39,6 +39,12 @@ import {
   type VcsRemoveWorktreeInput,
   type VcsStatusInput,
   type VcsStatusResult,
+  type VcsCommitGraphInput,
+  type VcsCommitGraphResult,
+  type VcsWorkingTreeChangesInput,
+  type VcsWorkingTreeChangesResult,
+  type VcsStageFilesInput,
+  type VcsUnstageFilesInput,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
 import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
@@ -504,6 +510,14 @@ export class GitVcsDriver extends Context.Service<
     readonly getReviewDiffFileContents: (
       input: ReviewDiffFileContentsInput,
     ) => Effect.Effect<ReviewDiffFileContentsResult, GitCommandError>;
+    readonly getCommitGraph: (
+      input: VcsCommitGraphInput,
+    ) => Effect.Effect<VcsCommitGraphResult, GitCommandError>;
+    readonly getWorkingTreeChanges: (
+      input: VcsWorkingTreeChangesInput,
+    ) => Effect.Effect<VcsWorkingTreeChangesResult, GitCommandError>;
+    readonly stageFiles: (input: VcsStageFilesInput) => Effect.Effect<void, GitCommandError>;
+    readonly unstageFiles: (input: VcsUnstageFilesInput) => Effect.Effect<void, GitCommandError>;
     readonly readConfigValue: (
       cwd: string,
       key: string,

@@ -4937,6 +4937,27 @@ const layerWsRpc = (
                   ),
               }),
             ),
+          [WS_METHODS.vcsFetch]: (input) =>
+            gitWorkflow
+              .fetchPrimaryRemote(input.cwd)
+              .pipe(
+                Effect.tap(() => refreshStatusForCwd(input.cwd).pipe(Effect.ignore({ log: true }))),
+              ),
+          [WS_METHODS.vcsGetCommitGraph]: (input) => gitWorkflow.getCommitGraph(input),
+          [WS_METHODS.vcsGetWorkingTreeChanges]: (input) =>
+            gitWorkflow.getWorkingTreeChanges(input),
+          [WS_METHODS.vcsStageFiles]: (input) =>
+            gitWorkflow
+              .stageFiles(input)
+              .pipe(
+                Effect.tap(() => refreshStatusForCwd(input.cwd).pipe(Effect.ignore({ log: true }))),
+              ),
+          [WS_METHODS.vcsUnstageFiles]: (input) =>
+            gitWorkflow
+              .unstageFiles(input)
+              .pipe(
+                Effect.tap(() => refreshStatusForCwd(input.cwd).pipe(Effect.ignore({ log: true }))),
+              ),
           [WS_METHODS.gitRunStackedAction]: (input) =>
             Stream.unwrap(
               Effect.context<Effect.Services<ReturnType<typeof assertCheckoutIdle>>>().pipe(
