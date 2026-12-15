@@ -38,7 +38,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
-import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { PROVIDER_LABEL, usageProviderKind, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -48,7 +48,10 @@ const PACE_LABEL = {
 
 function accountName(account: LimitAccount, resolve: MessageResolver) {
   if (account.displayName) return account.displayName;
-  if (!account.email) return providerClients.get(account.driver)?.label ?? account.driver;
+  if (!account.email)
+    return account.usageProviderKind
+      ? PROVIDER_LABEL[account.usageProviderKind]
+      : (providerClients.get(account.driver)?.label ?? account.driver);
   return (
     emailInitials(account.email) || resolve(msg({ context: "fallback account name" })`Account`)
   );
@@ -604,7 +607,11 @@ export function UsageLimitsSection({
       {pools.map((pool) => {
         const windows = displayLimitWindows(pool);
         const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
-        const provider = providerClients.get(pool.driver)?.label ?? pool.driver;
+        const providerKind = pool.accounts[0]?.usageProviderKind;
+        const provider = providerKind
+          ? PROVIDER_LABEL[providerKind]
+          : (providerClients.get(pool.driver)?.label ?? pool.driver);
+        const colorKind = providerKind ?? usageProviderKind(pool.driver);
         const account = single && accountName(single, m);
         const count = single?.limits.resetCredits?.availableCount ?? 0;
         const credits =
@@ -641,7 +648,7 @@ export function UsageLimitsSection({
         const inlineHeading = rows.length === 1 && rows[0]?.details?.label === null;
         return (
           <View
-            key={pool.driver}
+            key={`${pool.driver}:${providerKind ?? ""}`}
             className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4"
           >
             {inlineHeading ? null : heading}
@@ -649,7 +656,7 @@ export function UsageLimitsSection({
               <PoolWindowRow
                 key={`${window.kind}:${window.id}`}
                 pool={window}
-                color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                color={colors[colorKind ?? "codex"]}
                 now={now}
                 environmentIds={
                   selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
@@ -666,7 +673,7 @@ export function UsageLimitsSection({
       })}
       {externalLinks.map((link) => (
         <View
-          key={`${link.driver}:${link.url}`}
+          key={`${link.driver}:${link.usageProviderKind ?? ""}:${link.url}`}
           className="gap-3 rounded-xl border border-border-subtle p-4"
         >
           <Text className="text-base font-t3-medium text-foreground">{link.label}</Text>
@@ -740,7 +747,11 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
   const pool = collectLimitPools(accounts, now)
-    .find((candidate) => candidate.driver === account?.driver)
+    .find(
+      (candidate) =>
+        candidate.driver === account?.driver &&
+        candidate.accounts[0]?.usageProviderKind === account?.usageProviderKind,
+    )
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
@@ -765,8 +776,9 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 <ProviderIcon provider={account.driver} size={24} />
                 <Text className="flex-1 text-xl font-t3-bold text-foreground">
                   {account.displayName ??
-                    providerClients.get(account.driver)?.label ??
-                    account.driver}
+                    (account.usageProviderKind
+                      ? PROVIDER_LABEL[account.usageProviderKind]
+                      : (providerClients.get(account.driver)?.label ?? account.driver))}
                 </Text>
               </View>
               {account.email ? (

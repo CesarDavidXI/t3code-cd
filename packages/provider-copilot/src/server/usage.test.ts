@@ -1,6 +1,6 @@
 import type { CopilotClient, CopilotSession } from "@microsoft/copilot-sdk";
 import { describe, expect, it } from "@effect/vitest";
-import { observeCopilotTurnUsage, probeCopilotQuota } from "./usage.ts";
+import { copilotUsageFormat, observeCopilotTurnUsage, probeCopilotQuota } from "./usage.ts";
 
 type Quotas = Awaited<ReturnType<CopilotClient["rpc"]["account"]["getQuota"]>>["quotaSnapshots"];
 
@@ -15,6 +15,84 @@ const quota = {
   overageAllowedWithExhaustedQuota: false,
   resetDate: "2026-12-01",
 };
+
+describe("Copilot transcript usage", () => {
+  it("counts cache reads and writes once and keeps reasoning within output tokens", () => {
+    const records = copilotUsageFormat.parseLine(
+      JSON.stringify({
+        id: "event-1",
+        timestamp: checkedAt,
+        sessionId: "event-session",
+        type: "assistant.usage",
+        data: {
+          responseModel: "gpt-4.1",
+          model: "ignored-fallback",
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadTokens: 20,
+          cacheWriteTokens: 10,
+          reasoningTokens: 30,
+        },
+      }),
+      undefined,
+      "C:\\Users\\test\\.copilot\\session-state\\folder-session\\events.jsonl",
+    );
+
+    expect(records).toEqual([
+      {
+        provider: "copilot",
+        timestampMs: 1795780800000,
+        model: "gpt-4.1",
+        sessionId: "event-session",
+        totals: {
+          uncachedInputTokens: 70,
+          cachedInputTokens: 20,
+          cacheCreationTokens: 10,
+          outputTokens: 50,
+          reasoningTokens: 30,
+        },
+        reportedCostUsd: null,
+        speed: "standard",
+        dedupeKey: "event-1",
+      },
+    ]);
+  });
+
+  it("uses the events.jsonl parent folder when an event omits its session ID", () => {
+    const records = copilotUsageFormat.parseLine(
+      JSON.stringify({
+        id: "event-2",
+        timestamp: checkedAt,
+        type: "assistant.usage",
+        data: { model: "gpt-4.1", inputTokens: 12, outputTokens: 4 },
+      }),
+      undefined,
+      "C:\\Users\\test\\.copilot\\session-state\\folder-session\\events.jsonl",
+    );
+
+    expect(records[0]).toMatchObject({
+      sessionId: "folder-session",
+      dedupeKey: "event-2",
+    });
+  });
+
+  it("ignores malformed JSON and non-usage events", () => {
+    expect(
+      copilotUsageFormat.parseLine(
+        "{",
+        undefined,
+        "C:\\Users\\test\\.copilot\\session-state\\folder-session\\events.jsonl",
+      ),
+    ).toEqual([]);
+    expect(
+      copilotUsageFormat.parseLine(
+        JSON.stringify({ type: "session.started", data: {} }),
+        undefined,
+        "C:\\Users\\test\\.copilot\\session-state\\folder-session\\events.jsonl",
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe("Copilot usage", () => {
   it("shows finite request quotas and excludes unlimited or unknown quotas", async () => {

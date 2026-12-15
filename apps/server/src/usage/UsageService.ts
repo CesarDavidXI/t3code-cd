@@ -5,6 +5,7 @@ import {
   providerInstanceConfigEnabledFlag,
   type ProviderInstanceConfig,
   ProviderInstanceId,
+  ProviderDriverKind,
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
   USAGE_CONTRACT_VERSION,
@@ -47,6 +48,10 @@ import type {
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import { AcpRegistrySettings } from "@t3tools/provider-acp-registry/settings";
+import { isCopilotAcpAgent } from "@t3tools/provider-acp-registry/server";
+import type { CopilotSettings } from "@t3tools/provider-copilot/settings";
+import { copilotUsageReader } from "@t3tools/provider-copilot/server/usage";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
@@ -730,6 +735,34 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  const copilotAcpUsageInstances = Effect.fn("UsageService.copilotAcpUsageInstances")(function* (
+    settings: ServerSettingsValue,
+    access: "allowed" | "unasked" = "allowed",
+  ) {
+    const instances: Array<ProviderUsageInstance<CopilotSettings>> = [];
+    const decodeConfig = Schema.decodeUnknownOption(AcpRegistrySettings);
+    for (const [id, instance] of Object.entries(settings.providerInstances)) {
+      if (
+        instance.driver !== "acpRegistry" ||
+        !resolveProviderInstanceEnabled(instance) ||
+        (access === "allowed"
+          ? instance.usageAccess !== "allowed"
+          : instance.usageAccess !== undefined)
+      ) {
+        continue;
+      }
+      const config = Option.getOrUndefined(decodeConfig(instance.config ?? {}));
+      if (config === undefined || !isCopilotAcpAgent(config)) continue;
+      instances.push({
+        instanceId: ProviderInstanceId.make(id),
+        config: undefined,
+        environment: yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
+        configured: true,
+      });
+    }
+    return instances;
+  });
+
   // Enabled instances nobody has answered for yet. Finding a transcript folder only resolves paths.
   const accessRequests = Effect.fn("UsageService.accessRequests")(function* (
     settings: ServerSettingsValue,
@@ -739,6 +772,7 @@ export const make = Effect.gen(function* () {
       const reader = driver.usage;
       if (reader === undefined) continue;
       for (const instance of yield* usageInstances(driver, settings, "unasked")) {
+        if (!instance.configured) continue;
         const paths =
           reader.kind === "transcripts"
             ? (yield* reader.directories(instance, { awaitRefresh: false })).flatMap((entry) =>
@@ -752,6 +786,17 @@ export const make = Effect.gen(function* () {
           paths,
         });
       }
+    }
+    for (const instance of yield* copilotAcpUsageInstances(settings, "unasked")) {
+      const paths = (yield* copilotUsageReader.directories(instance, {
+        awaitRefresh: false,
+      })).flatMap((entry) => (entry.refreshing ? [] : (entry.transcriptDirs ?? [entry.dir])));
+      requests.push({
+        instanceId: instance.instanceId,
+        driver: ProviderDriverKind.make("acpRegistry"),
+        provider: "copilot",
+        paths,
+      });
     }
     return requests;
   });
@@ -791,6 +836,15 @@ export const make = Effect.gen(function* () {
         };
       }),
     );
+    const copilotAcpDirectories = yield* Effect.forEach(
+      yield* copilotAcpUsageInstances(settings),
+      (instance) => copilotUsageReader.directories(instance, { awaitRefresh }),
+    );
+    sources.push({
+      provider: "copilot",
+      format: copilotUsageReader.format,
+      directories: copilotAcpDirectories.flat(),
+    });
     // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
     const grokDirectories = yield* Effect.forEach(
       Object.values(settings.providerInstances).filter(

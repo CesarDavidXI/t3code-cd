@@ -8,6 +8,7 @@ export function useProviderColors(): Record<UsageProviderKind, string> {
   return {
     claude: "#d97757",
     codex: dark ? "#e6e6e6" : "#3c3c43",
+    copilot: "#6e40c9",
     grok: dark ? "#a1a1aa" : "#52525b",
     cursor: "#8b8b8b",
     opencode: "#5b9bbd",

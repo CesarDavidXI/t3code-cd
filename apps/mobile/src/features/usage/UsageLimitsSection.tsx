@@ -11,6 +11,7 @@ import {
   type ServerProvider,
   type ServerProviderResetCredits,
   type ServerProviderUsageWindow,
+  type UsageProviderKind,
 } from "@t3tools/contracts";
 import {
   type ResetCreditChoice,
@@ -52,9 +53,9 @@ const PACE_LABEL = {
 
 type Driver = ServerProvider["driver"];
 
-function useBarColor(driver: Driver): string | null {
+function useBarColor(driver: Driver, providerKind?: UsageProviderKind): string | null {
   const colors = useProviderColors();
-  const kind = usageProviderKind(driver);
+  const kind = providerKind ?? usageProviderKind(driver);
   return kind ? colors[kind] : null;
 }
 
@@ -184,6 +185,7 @@ function AccountInstanceLabel({ value }: { readonly value: string }) {
 
 export function AccountLimits(props: {
   readonly driver: Driver;
+  readonly usageProviderKind?: UsageProviderKind | undefined;
   readonly accentColor?: string | undefined;
   readonly label: string;
   readonly instanceLabel: string;
@@ -196,7 +198,7 @@ export function AccountLimits(props: {
   readonly footer?: ReactNode;
 }) {
   const { limits, now, dense = false } = props;
-  const providerColor = useBarColor(props.driver);
+  const providerColor = useBarColor(props.driver, props.usageProviderKind);
   const color = normalizeProviderAccentColor(props.accentColor) ?? providerColor;
   const m = useMessages();
   if (!limits) return null;

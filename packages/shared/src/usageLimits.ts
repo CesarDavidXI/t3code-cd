@@ -13,6 +13,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
+  type UsageProviderKind,
   type UsageLimitSourceAccount,
   type UsageLimitSourceSnapshot,
   type UsageLimitSourceSnapshots,
@@ -194,6 +195,7 @@ export function collectExternalUsageLinks(
       readonly label: string;
       readonly url: string;
       readonly driver: ServerProvider["driver"];
+      readonly usageProviderKind?: UsageProviderKind | undefined;
       readonly message: string | undefined;
       readonly accounts: readonly string[];
     }
@@ -206,11 +208,12 @@ export function collectExternalUsageLinks(
           provider.displayName ?? provider.instanceId,
           presentation.entry.target.label,
         );
-        const key = `${provider.driver}\0${external.url}`;
+        const key = `${provider.driver}\0${provider.usageProviderKind ?? ""}\0${external.url}`;
         const existing = links.get(key);
         links.set(key, {
           ...external,
           driver: provider.driver,
+          usageProviderKind: provider.usageProviderKind,
           message: existing?.message ?? provider.usageLimits?.unavailable?.message,
           accounts: [...new Set([...(existing?.accounts ?? []), account])],
         });
@@ -224,16 +227,19 @@ function accountKey(
   driver: ServerProvider["driver"],
   email: string | undefined,
   limits?: ServerProviderUsageLimits,
+  usageProviderKind?: UsageProviderKind,
 ): string | null {
+  const identity = usageProviderKind ? `${driver}:${usageProviderKind}` : driver;
   const normalizedEmail = email?.trim().toLowerCase();
-  if (normalizedEmail) return `${driver}:${normalizedEmail}`;
+  if (normalizedEmail) return `${identity}:${normalizedEmail}`;
   return limits?.credentialFingerprint
-    ? `${driver}:credential:${limits.credentialFingerprint}`
+    ? `${identity}:credential:${limits.credentialFingerprint}`
     : null;
 }
 
 interface AccountReport {
   readonly driver: ServerProvider["driver"];
+  readonly usageProviderKind?: UsageProviderKind | undefined;
   readonly email?: string | undefined;
   readonly workspaceId?: string | undefined;
   readonly usageLimits?: ServerProviderUsageLimits | undefined;
@@ -241,6 +247,7 @@ interface AccountReport {
 
 const nativeReport = (provider: ServerProvider): AccountReport => ({
   driver: provider.driver,
+  usageProviderKind: provider.usageProviderKind,
   email: provider.auth.email,
   workspaceId: provider.auth.workspaceId,
   usageLimits: provider.usageLimits,
@@ -250,13 +257,23 @@ const nativeReport = (provider: ServerProvider): AccountReport => ({
 function accountKeyResolver(reports: Iterable<AccountReport>) {
   const workspaces = new Map<string, Set<string>>();
   for (const report of reports) {
-    const key = accountKey(report.driver, report.email, report.usageLimits);
+    const key = accountKey(
+      report.driver,
+      report.email,
+      report.usageLimits,
+      report.usageProviderKind,
+    );
     if (key && report.workspaceId) {
       workspaces.set(key, (workspaces.get(key) ?? new Set()).add(report.workspaceId));
     }
   }
   return (report: AccountReport): string | null => {
-    const key = accountKey(report.driver, report.email, report.usageLimits);
+    const key = accountKey(
+      report.driver,
+      report.email,
+      report.usageLimits,
+      report.usageProviderKind,
+    );
     if (!key) return null;
     if (report.workspaceId) return `${key}:${report.workspaceId}`;
     const known = workspaces.get(key);
@@ -310,6 +327,7 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
 export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
+  readonly usageProviderKind?: UsageProviderKind | undefined;
   readonly displayName: string | null;
   readonly email: string | undefined;
   readonly plan: string | undefined;
@@ -415,6 +433,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
           : displayName,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
+      usageProviderKind: previous.usageProviderKind ?? next.usageProviderKind,
       environments,
       sourceLabel: environments.length > 0 ? null : (previous.sourceLabel ?? next.sourceLabel),
       redeem:
@@ -436,6 +455,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
+        usageProviderKind: provider.usageProviderKind,
         displayName: provider.displayName?.trim() || null,
         email: provider.auth.email,
         plan: provider.auth.label,
@@ -658,13 +678,14 @@ export function collectLimitPools(
   accounts: readonly LimitAccount[],
   now: number,
 ): readonly LimitPool[] {
-  const byDriver = new Map<ServerProvider["driver"], LimitAccount[]>();
+  const byDriver = new Map<string, { driver: ServerProvider["driver"]; members: LimitAccount[] }>();
   for (const account of accounts) {
-    const list = byDriver.get(account.driver);
-    if (list) list.push(account);
-    else byDriver.set(account.driver, [account]);
+    const key = `${account.driver}\0${account.usageProviderKind ?? ""}`;
+    const group = byDriver.get(key);
+    if (group) group.members.push(account);
+    else byDriver.set(key, { driver: account.driver, members: [account] });
   }
-  return [...byDriver].map(([driver, members]) => {
+  return [...byDriver.values()].map(({ driver, members }) => {
     const orderWindow = members
       .flatMap((account) => account.limits.windows)
       .sort((left, right) => compareUsageWindows(driver, left, right))[0];
@@ -1050,23 +1071,37 @@ export function collectProviderUsageLimits(
 ): UsageLimitsReport | null {
   const selected = providers.find((provider) => provider.instanceId === instanceId);
   if (!selected) return null;
+  const identitySpecific = selected.usageProviderKind !== undefined;
+  const usageProviders = identitySpecific
+    ? providers.filter(
+        (provider) =>
+          provider.driver === selected.driver &&
+          provider.usageProviderKind === selected.usageProviderKind,
+      )
+    : providers.filter(
+        (provider) =>
+          provider.driver !== selected.driver || provider.usageProviderKind === undefined,
+      );
+  const usageSources = identitySpecific ? [] : sources;
   // Only an instance sent to a hub is known to reach the accounts that hub routes its model to.
-  const hubs = instanceHubs(selected, sources);
+  const hubs = identitySpecific ? [] : instanceHubs(selected, usageSources);
   const routes =
     hubs.length > 0
       ? hubRoutes(hubs, selected.driver, model)
       : (account: UsageLimitSourceAccount) => account.driver === selected.driver;
-  const shownHubs = hubs.length > 0 ? hubs : sources;
+  const shownHubs = hubs.length > 0 ? hubs : usageSources;
   const drivers = new Set(
     shownHubs.flatMap((source) => source.accounts.filter(routes).map((account) => account.driver)),
   );
   if (drivers.size === 0) drivers.add(selected.driver);
-  if (![...drivers].some((driver) => hasProviderUsageLimits(driver, providers, sources))) {
+  if (
+    ![...drivers].some((driver) => hasProviderUsageLimits(driver, usageProviders, usageSources))
+  ) {
     return null;
   }
   const resolveKey = accountKeyResolver([
-    ...providers.filter((provider) => provider.enabled).map(nativeReport),
-    ...sources.flatMap((source) => source.accounts),
+    ...usageProviders.filter((provider) => provider.enabled).map(nativeReport),
+    ...usageSources.flatMap((source) => source.accounts),
   ]);
   // Behind a hub, a local login counts only when it is one of the accounts the hub routes to.
   const routedKeys =
@@ -1078,7 +1113,7 @@ export function collectProviderUsageLimits(
     string,
     { usage: NativeSnapshot; credits: NativeSnapshot | null }
   >();
-  for (const provider of providersWithLimits(providers)) {
+  for (const provider of providersWithLimits(usageProviders)) {
     if (!drivers.has(provider.driver) || !provider.usageLimits) continue;
     const accountKey = resolveKey(nativeReport(provider));
     if (routedKeys && (accountKey === null || !routedKeys.has(accountKey))) continue;
@@ -1145,6 +1180,7 @@ export function collectProviderUsageLimits(
     accounts.push({
       id: provider.instanceId,
       driver: provider.driver,
+      ...(provider.usageProviderKind ? { usageProviderKind: provider.usageProviderKind } : {}),
       label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
       ...(provider.auth.label ? { plan: provider.auth.label } : {}),
       instanceId: provider.instanceId,

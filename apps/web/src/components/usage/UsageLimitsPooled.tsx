@@ -48,6 +48,7 @@ import {
   formatResetsIn,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
+import { PROVIDER_PRESENTATION } from "./usageProviders";
 
 export function accountInitials(email: string): string {
   const [local = "", domain = ""] = email.split("@");
@@ -88,11 +89,7 @@ function AccountAvatar({
     return (
       <ProviderInstanceIcon
         driverKind={account.driver}
-        displayName={
-          account.displayName ??
-          providerClients.get(account.driver)?.label ??
-          String(account.driver)
-        }
+        displayName={account.displayName ?? providerLabel(account)}
         accentColor={account.accentColor}
         showBadge={Boolean(account.displayName)}
         indicatorBackground="var(--popover)"
@@ -119,11 +116,13 @@ function AccountName({
       </span>
     );
   }
-  return (
-    <span className={className}>
-      {providerClients.get(account.driver)?.label ?? String(account.driver)}
-    </span>
-  );
+  return <span className={className}>{providerLabel(account)}</span>;
+}
+
+function providerLabel(account: Pick<LimitAccount, "driver" | "usageProviderKind">): string {
+  return account.usageProviderKind
+    ? PROVIDER_PRESENTATION[account.usageProviderKind].label
+    : (providerClients.get(account.driver)?.label ?? String(account.driver));
 }
 
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -171,9 +170,7 @@ function SegmentPopover({
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="flex items-center gap-2 text-sm font-medium text-foreground">
           <AccountAvatar account={account} />
-          <span className="truncate">
-            {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
-          </span>
+          <span className="truncate">{account.displayName ?? providerLabel(account)}</span>
         </span>
         {account.email ? (
           <RedactedSensitiveText
@@ -761,8 +758,11 @@ function PoolSection({
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
 }) {
-  const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const usageProviderKind = pool.accounts[0]?.usageProviderKind;
+  const color = barColor(pool.driver, usageProviderKind);
+  const label = usageProviderKind
+    ? PROVIDER_PRESENTATION[usageProviderKind].label
+    : (providerClients.get(pool.driver)?.label ?? String(pool.driver));
   const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (
@@ -779,7 +779,10 @@ function PoolSection({
           {label}
         </h2>
         {links.map((link) => (
-          <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+          <ExternalUsageInfo
+            key={`${link.driver}:${link.usageProviderKind ?? ""}:${link.url}`}
+            link={link}
+          />
         ))}
       </div>
       {windows.map((window) => {
@@ -817,7 +820,12 @@ export function UsageLimitsPooled({
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
   const unplacedLinks = externalLinks.filter(
-    (link) => !pools.some((pool) => pool.driver === link.driver),
+    (link) =>
+      !pools.some(
+        (pool) =>
+          pool.driver === link.driver &&
+          pool.accounts[0]?.usageProviderKind === link.usageProviderKind,
+      ),
   );
   return (
     <div className="flex flex-col gap-8">
@@ -831,11 +839,15 @@ export function UsageLimitsPooled({
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
         {pools.map((pool) => (
-          <Fragment key={pool.driver}>
+          <Fragment key={`${pool.driver}:${pool.accounts[0]?.usageProviderKind ?? ""}`}>
             <PoolSection
               pool={pool}
               now={now}
-              links={externalLinks.filter((link) => link.driver === pool.driver)}
+              links={externalLinks.filter(
+                (link) =>
+                  link.driver === pool.driver &&
+                  link.usageProviderKind === pool.accounts[0]?.usageProviderKind,
+              )}
             />
           </Fragment>
         ))}
@@ -883,7 +895,7 @@ export function UsageLimitsPooled({
       ))}
       {unplacedLinks.map((link) => (
         <section
-          key={`${link.driver}:${link.url}`}
+          key={`${link.driver}:${link.usageProviderKind ?? ""}:${link.url}`}
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
         >
           <div className="flex min-w-0 flex-1 items-center gap-3">

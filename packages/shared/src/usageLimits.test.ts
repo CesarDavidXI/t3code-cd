@@ -53,6 +53,55 @@ function provider(overrides: Partial<ServerProvider>): ServerProvider {
   };
 }
 
+describe("Copilot usage limit identity", () => {
+  it("preserves Copilot identity and keeps it separate from generic ACP pools", () => {
+    const instanceId = ProviderInstanceId.make("acpRegistry_copilot");
+    const acpDriver = ProviderDriverKind.make("acpRegistry");
+    const limits = { checkedAt: "2026-09-03T11:00:00.000Z", windows: [window] };
+    const copilot = provider({
+      instanceId,
+      driver: acpDriver,
+      usageProviderKind: "copilot",
+      usageLimits: limits,
+    });
+    const report = collectProviderUsageLimits(instanceId, [copilot], [], now);
+    expect(report?.accounts[0]?.usageProviderKind).toBe("copilot");
+    const genericInstanceId = ProviderInstanceId.make("acpRegistry_generic");
+    const generic = provider({
+      instanceId: genericInstanceId,
+      driver: acpDriver,
+      usageLimits: limits,
+    });
+    expect(
+      collectProviderUsageLimits(instanceId, [copilot, generic], [], now)?.accounts,
+    ).toMatchObject([{ id: String(instanceId), usageProviderKind: "copilot" }]);
+    expect(
+      collectProviderUsageLimits(genericInstanceId, [copilot, generic], [], now)?.accounts.map(
+        (account) => account.id,
+      ),
+    ).toEqual([String(genericInstanceId)]);
+
+    const genericAccount: LimitAccount = {
+      key: "generic-acp",
+      driver: acpDriver,
+      displayName: null,
+      email: undefined,
+      plan: undefined,
+      accentColor: undefined,
+      environments: [],
+      sourceLabel: null,
+      redeem: null,
+      limits,
+    };
+    const copilotAccount: LimitAccount = {
+      ...genericAccount,
+      key: "copilot-acp",
+      usageProviderKind: "copilot",
+    };
+    expect(collectLimitPools([genericAccount, copilotAccount], now)).toHaveLength(2);
+  });
+});
+
 describe("new thread model fallback", () => {
   const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };
   const fallback = { instanceId: ProviderInstanceId.make("claude"), model: "claude-fable-5-1" };

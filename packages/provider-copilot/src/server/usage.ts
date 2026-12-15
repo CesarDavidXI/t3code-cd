@@ -8,8 +8,22 @@ import {
   makeUnavailableUsageLimits,
   makeUsageLimits,
 } from "@t3tools/provider-core/server/usageLimits";
+import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import {
+  parseTimestampMs,
+  tokenCount as usageTokenCount,
+  totalTokens,
+  type ProviderUsageReader,
+  type TranscriptUsageFormat,
+  type UsageRecord,
+} from "@t3tools/provider-core/server/usage";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { CopilotSettings } from "../settings.ts";
 
 type QuotaResult = Awaited<ReturnType<CopilotClient["rpc"]["account"]["getQuota"]>>;
 
@@ -67,6 +81,119 @@ export async function probeCopilotQuota(
     };
   }
 }
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function sessionFolder(filePath: string | undefined): string | undefined {
+  const parts = filePath?.split(/[\\/]+/);
+  return parts && parts.length > 1 ? parts.at(-2) : undefined;
+}
+
+function parseCopilotUsageEvent(
+  value: unknown,
+  filePath: string | undefined,
+): readonly UsageRecord[] {
+  const event = asRecord(value);
+  if (event?.type !== "assistant.usage") return [];
+  const data = asRecord(event.data);
+  if (!data) return [];
+  const timestampMs = parseTimestampMs(event.timestamp);
+  const model = nonEmptyString(data.responseModel) ?? nonEmptyString(data.model);
+  const sessionId = nonEmptyString(event.sessionId) ?? sessionFolder(filePath);
+  if (timestampMs === null || model === undefined || sessionId === undefined) return [];
+
+  const inputTokens = usageTokenCount(data.inputTokens);
+  const cachedInputTokens = Math.min(inputTokens, usageTokenCount(data.cacheReadTokens));
+  const cacheCreationTokens = Math.min(
+    inputTokens - cachedInputTokens,
+    usageTokenCount(data.cacheWriteTokens),
+  );
+  const outputTokens = usageTokenCount(data.outputTokens);
+  const totals = {
+    uncachedInputTokens: inputTokens - cachedInputTokens - cacheCreationTokens,
+    cachedInputTokens,
+    cacheCreationTokens,
+    outputTokens,
+    reasoningTokens: Math.min(outputTokens, usageTokenCount(data.reasoningTokens)),
+  };
+  if (totalTokens(totals) === 0) return [];
+
+  return [
+    {
+      provider: "copilot",
+      timestampMs,
+      model,
+      sessionId,
+      totals,
+      reportedCostUsd: null,
+      speed: "standard",
+      dedupeKey: nonEmptyString(event.id) ?? null,
+    },
+  ];
+}
+
+export const copilotUsageFormat: TranscriptUsageFormat<unknown> = {
+  selectFields: {
+    id: true,
+    timestamp: true,
+    sessionId: true,
+    type: true,
+    data: {
+      responseModel: true,
+      model: true,
+      inputTokens: true,
+      outputTokens: true,
+      cacheReadTokens: true,
+      cacheWriteTokens: true,
+      reasoningTokens: true,
+    },
+  },
+  usageMarkers: ['"assistant.usage"'],
+  parseLine: (line, _state, filePath) => {
+    try {
+      return parseCopilotUsageEvent(JSON.parse(line), filePath);
+    } catch {
+      return [];
+    }
+  },
+  parseProjected: (projected, _state, filePath) => parseCopilotUsageEvent(projected, filePath),
+};
+
+export type CopilotUsageReaderEnv = Path.Path;
+
+type CopilotTranscriptUsageReader = Extract<
+  ProviderUsageReader<CopilotSettings, CopilotUsageReaderEnv>,
+  { readonly kind: "transcripts" }
+>;
+
+export const copilotUsageReader: CopilotTranscriptUsageReader = {
+  kind: "transcripts",
+  provider: "copilot",
+  format: copilotUsageFormat,
+  directories: Effect.fn("copilotUsageReader.directories")(function* ({ environment }) {
+    const path = yield* Path.Path;
+    const home = yield* HostProcess.HomeDirectory;
+    const processEnvironment = yield* mergeProviderInstanceEnvironment(
+      Object.entries(environment).flatMap(([name, value]) =>
+        value === undefined ? [] : [{ name, value, sensitive: false }],
+      ),
+      yield* HostProcess.Environment,
+    );
+    const copilotHome = expandHomePath(
+      processEnvironment.COPILOT_HOME?.trim() || "~/.copilot",
+      home,
+    );
+    return [{ dir: path.join(copilotHome, "session-state"), fileName: "events.jsonl" }];
+  }),
+};
 
 function tokenCount(value: number | undefined): number | undefined {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : undefined;

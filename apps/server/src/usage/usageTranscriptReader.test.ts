@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
 
 import { afterEach, assert, beforeEach, describe, it } from "@effect/vitest";
+import { copilotUsageFormat } from "@t3tools/provider-copilot/server/usage";
 
 import { TEST_FORMATS } from "./usageTestFormats.ts";
 import {
@@ -76,6 +77,26 @@ function codexUsageLine(outputTokens: number, secondsOffset: number): string {
 }
 
 describe("compressed transcripts", () => {
+  it("passes the source path to Copilot parsing for session ID fallback", async () => {
+    const path = NodePath.join(dir, "folder-session", "events.jsonl");
+    await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+    await NodeFSP.writeFile(
+      path,
+      `${JSON.stringify({
+        id: "event-1",
+        timestamp: "2026-08-01T10:00:00Z",
+        type: "assistant.usage",
+        data: { model: "gpt-4.1", inputTokens: 10, outputTokens: 5 },
+      })}\n`,
+    );
+
+    const result = await readTranscriptRecords(path, copilotUsageFormat);
+
+    assert.isNotNull(result);
+    assert.strictEqual(result.records.length, 1);
+    assert.strictEqual(result.records[0]?.sessionId, "folder-session");
+  });
+
   it("discovers nested plain and zstd JSONL files within the requested window", async () => {
     const nested = NodePath.join(dir, "nested");
     await NodeFSP.mkdir(nested);

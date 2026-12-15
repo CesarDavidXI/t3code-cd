@@ -35,6 +35,7 @@ import {
   UsageLimitSourceSnapshots,
 } from "./providerUsageLimits.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
+import { UsageProviderKind } from "./usage.ts";
 import {
   ServerSettings,
   ServerSettingsFullWire,
@@ -287,6 +288,7 @@ export const ServerProvider = Schema.Struct({
   // Only instanceId is stable enough for provider routing.
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
+  usageProviderKind: Schema.optional(UsageProviderKind),
   displayName: Schema.optional(TrimmedNonEmptyString),
   accentColor: Schema.optional(TrimmedNonEmptyString),
   // Validate driver-supplied remote icons against the driver's trusted origin.

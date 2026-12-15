@@ -42,7 +42,7 @@ import {
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
 import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
-import { PROVIDER_PRESENTATION } from "./usageProviders";
+import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof GaugeIcon }> = {
@@ -57,10 +57,13 @@ const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof Ga
   },
 };
 
-export function barColor(driver: ServerProvider["driver"]): string {
-  const presentation = Object.values(PROVIDER_PRESENTATION).find(
-    (entry) => entry.driverKind === driver,
-  );
+export function barColor(
+  driver: ServerProvider["driver"],
+  usageProviderKind?: UsageProviderKind,
+): string {
+  const presentation =
+    (usageProviderKind && PROVIDER_PRESENTATION[usageProviderKind]) ||
+    Object.values(PROVIDER_PRESENTATION).find((entry) => entry.driverKind === driver);
   return presentation?.color ?? "var(--foreground)";
 }
 
@@ -223,19 +226,21 @@ function WindowBar({
 
 export function LimitWindows({
   driver,
+  usageProviderKind,
   accentColor,
   windows,
   now,
   compact = false,
 }: {
   readonly driver: ServerProvider["driver"];
+  readonly usageProviderKind?: UsageProviderKind;
   readonly accentColor?: string | undefined;
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
   readonly now: number;
   readonly compact?: boolean;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
+  const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver, usageProviderKind);
   const gt = useGT();
   const m = useMessages();
   return (
@@ -404,15 +409,17 @@ export function UsageLimitsSection({
   readonly now: number;
 }) {
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
-  const hiddenDrivers = new Set<ServerProvider["driver"]>(
-    [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
-  );
-  const isVisible = (driver: ServerProvider["driver"]) => !hiddenDrivers.has(driver);
+  const isVisible = (driver: ServerProvider["driver"], usageProviderKind?: UsageProviderKind) => {
+    const kind =
+      usageProviderKind ??
+      PROVIDER_ORDER.find((provider) => PROVIDER_PRESENTATION[provider].driverKind === driver);
+    return kind === undefined || !hiddenProviders.has(kind);
+  };
   const selected = new Map(
     [...presentations].flatMap(([id, presentation]) => {
       if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(id)) return [];
       const config = presentation.serverConfig;
-      if (hiddenDrivers.size === 0 || config === null) return [[id, presentation] as const];
+      if (hiddenProviders.size === 0 || config === null) return [[id, presentation] as const];
       return [
         [
           id,
@@ -420,7 +427,9 @@ export function UsageLimitsSection({
             ...presentation,
             serverConfig: {
               ...config,
-              providers: config.providers.filter((provider) => isVisible(provider.driver)),
+              providers: config.providers.filter((provider) =>
+                isVisible(provider.driver, provider.usageProviderKind),
+              ),
               usageLimitSources: config.usageLimitSources?.flatMap((source) => {
                 const accounts = source.accounts.filter((account) => isVisible(account.driver));
                 return accounts.length === 0 && source.accounts.length > 0

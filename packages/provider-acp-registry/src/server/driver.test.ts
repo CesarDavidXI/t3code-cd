@@ -232,6 +232,7 @@ describe("acpRegistrySnapshotReadiness", () => {
       account: "octocat (github.com)",
       canLogout: false,
     });
+    expect(snapshot.usageProviderKind).toBe("copilot");
     expect(snapshot.setup?.canAuthenticate).toBe(true);
   });
 

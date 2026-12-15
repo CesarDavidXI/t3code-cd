@@ -30,7 +30,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { paceTickFraction, resetLabels } from "../usage/limitLabels.ts";
 import { ResetCredits } from "../usage/UsageAccountScreen.tsx";
 import { useProviderColors } from "../usage/usageColors.ts";
-import { usageProviderKind } from "../usage/usageProviders.ts";
+import { PROVIDER_LABEL, usageProviderKind } from "../usage/usageProviders.ts";
 
 const PACE_LABEL = {
   ahead: msg("ahead of pace"),
@@ -140,10 +140,12 @@ function AccountLimits(props: {
   const theme = useTheme();
   const m = useMessages();
   const colors = useProviderColors();
-  const kind = usageProviderKind(account.driver);
+  const kind = account.usageProviderKind ?? usageProviderKind(account.driver);
   const color =
     normalizeProviderAccentColor(account.accentColor) ?? (kind ? colors[kind] : theme.foreground);
-  const driverLabel = providerClients.get(account.driver)?.label ?? account.driver;
+  const driverLabel = account.usageProviderKind
+    ? PROVIDER_LABEL[account.usageProviderKind]
+    : (providerClients.get(account.driver)?.label ?? account.driver);
   const instanceLabel = account.instanceId
     ? account.displayName?.trim() ||
       (String(account.instanceId) !== String(account.driver) ? account.instanceId : driverLabel)

@@ -25,7 +25,7 @@ import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textG
 import { CopilotSettings } from "../settings.ts";
 import { COPILOT_PROVIDER, makeCopilotAdapter, mapCopilotModels } from "./adapter.ts";
 import { resolveUnpackedCopilotRuntime } from "./runtimePath.ts";
-import { probeCopilotQuota } from "./usage.ts";
+import { copilotUsageReader, probeCopilotQuota, type CopilotUsageReaderEnv } from "./usage.ts";
 
 type CopilotCatalogClient = {
   readonly getAuthStatus: () => Promise<{
@@ -131,6 +131,7 @@ const initialCopilotSnapshot = (input: {
 }): ServerProvider => ({
   instanceId: input.instanceId,
   driver: COPILOT_PROVIDER,
+  usageProviderKind: "copilot",
   displayName: "GitHub Copilot",
   enabled: input.enabled,
   installed: true,
@@ -147,11 +148,16 @@ const initialCopilotSnapshot = (input: {
   supportedRuntimeModes: ["approval-required"],
 });
 
-export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = {
+export const CopilotDriver: ProviderDriver<
+  CopilotSettings,
+  CopilotDriverEnv,
+  CopilotUsageReaderEnv
+> = {
   driverKind: COPILOT_PROVIDER,
   metadata: { displayName: "GitHub Copilot", supportsMultipleInstances: true },
   configSchema: CopilotSettings,
   defaultConfig: () => decodeCopilotSettings({}),
+  usage: copilotUsageReader,
   create: Effect.fn("CopilotDriver.create")(function* ({
     instanceId,
     displayName,
@@ -188,6 +194,7 @@ export const CopilotDriver: ProviderDriver<CopilotSettings, CopilotDriverEnv> = 
       ...snapshot,
       instanceId,
       driver: COPILOT_PROVIDER,
+      usageProviderKind: "copilot",
       ...(displayName ? { displayName } : {}),
       ...(accentColor ? { accentColor } : {}),
       continuation: { groupKey: continuationIdentity.continuationKey },

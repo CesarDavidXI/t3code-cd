@@ -414,7 +414,9 @@ export async function readTranscriptRecords<State>(
 
     const parseLine = (lineBuffer: Buffer, lineState: State, out: UsageRecord[]): void => {
       if (!mightCarryUsage(lineBuffer)) return;
-      for (const record of format.parseLine(toLineString(lineBuffer), lineState)) out.push(record);
+      for (const record of format.parseLine(toLineString(lineBuffer), lineState, filePath)) {
+        out.push(record);
+      }
     };
 
     const records: UsageRecord[] = [];
@@ -446,7 +448,8 @@ export async function readTranscriptRecords<State>(
       if (streaming) {
         streaming.write(decoder!.end());
         const projected = streaming.finish();
-        for (const record of format.parseProjected(projected, lineState)) out.push(record);
+        for (const record of format.parseProjected(projected, lineState, filePath))
+          out.push(record);
       } else if (pendingBytes > 0) {
         const line =
           pendingChunks.length === 1

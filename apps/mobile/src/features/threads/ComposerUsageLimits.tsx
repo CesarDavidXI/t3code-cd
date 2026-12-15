@@ -6,6 +6,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AccountLimits, ResetCredits } from "../usage/UsageLimitsSection";
+import { PROVIDER_LABEL } from "../usage/usageProviders";
 
 export function ComposerUsageLimits({
   report,
@@ -38,13 +39,16 @@ export function ComposerUsageLimits({
           const resetCreditInput =
             account.resetCreditInput ??
             (account.instanceId ? { instanceId: account.instanceId } : undefined);
-          const driverLabel = providerClients.get(account.driver)?.label ?? account.driver;
+          const driverLabel = account.usageProviderKind
+            ? PROVIDER_LABEL[account.usageProviderKind]
+            : (providerClients.get(account.driver)?.label ?? account.driver);
           return (
             <AccountLimits
               key={account.id}
               dense
               first={index === 0}
               driver={account.driver}
+              usageProviderKind={account.usageProviderKind}
               accentColor={account.accentColor}
               label={driverLabel}
               instanceLabel={

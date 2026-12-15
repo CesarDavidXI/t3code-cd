@@ -16,6 +16,12 @@ export const PROVIDER_PRESENTATION = {
     color: "var(--contrast-foreground)",
     driverKind: ProviderDriverKind.make("codex"),
   },
+  copilot: {
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- GitHub Copilot is an official provider name.
+    label: "GitHub Copilot",
+    color: "#6e40c9",
+    driverKind: ProviderDriverKind.make("copilot"),
+  },
   claude: {
     label: "Claude Code",
     color: "#d97757",

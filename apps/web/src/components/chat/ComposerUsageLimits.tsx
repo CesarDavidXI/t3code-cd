@@ -11,12 +11,15 @@ import { Button } from "../ui/button";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
+import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { ComposerBanner } from "./ComposerBanner";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 function accountLabel(account: UsageLimitsReport["accounts"][number]): string {
   if (!account.instanceId) return account.label;
-  const driver = providerClients.get(account.driver)?.label ?? String(account.driver);
+  const driver = account.usageProviderKind
+    ? PROVIDER_PRESENTATION[account.usageProviderKind].label
+    : (providerClients.get(account.driver)?.label ?? String(account.driver));
   const instance =
     account.displayName?.trim() ||
     (String(account.instanceId) !== String(account.driver) ? account.instanceId : "");
@@ -160,6 +163,9 @@ function UsageLimitsBannerBody({
                 <LimitWindows
                   compact
                   driver={account.driver}
+                  {...(account.usageProviderKind
+                    ? { usageProviderKind: account.usageProviderKind }
+                    : {})}
                   accentColor={account.accentColor}
                   windows={account.limits.windows}
                   now={now}

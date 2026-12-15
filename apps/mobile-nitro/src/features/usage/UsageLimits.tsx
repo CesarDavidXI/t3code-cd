@@ -44,7 +44,7 @@ import {
   resetLabels,
 } from "./limitLabels.ts";
 import { useProviderColors } from "./usageColors.ts";
-import { usageProviderKind } from "./usageProviders.ts";
+import { PROVIDER_LABEL, usageProviderKind } from "./usageProviders.ts";
 import {
   environmentIdsKey,
   limitsAutoRefreshSetAtom,
@@ -113,7 +113,10 @@ export function useRefreshLimits(
 
 export function accountName(account: LimitAccount, resolve: MessageResolver): string {
   if (account.displayName) return account.displayName;
-  if (!account.email) return providerClients.get(account.driver)?.label ?? account.driver;
+  if (!account.email)
+    return account.usageProviderKind
+      ? PROVIDER_LABEL[account.usageProviderKind]
+      : (providerClients.get(account.driver)?.label ?? account.driver);
   return (
     emailInitials(account.email) || resolve(msg({ context: "fallback account name" })`Account`)
   );
@@ -463,7 +466,11 @@ export function UsageLimitsSection(props: {
       ))}
       {pools.map((pool) => {
         const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
-        const label = providerClients.get(pool.driver)?.label ?? pool.driver;
+        const providerKind = pool.accounts[0]?.usageProviderKind;
+        const label = providerKind
+          ? PROVIDER_LABEL[providerKind]
+          : (providerClients.get(pool.driver)?.label ?? pool.driver);
+        const colorKind = providerKind ?? usageProviderKind(pool.driver);
         const heading = (
           <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
             <ProviderIcon driver={pool.driver} size={20} />
@@ -489,7 +496,7 @@ export function UsageLimitsSection(props: {
         const inlineHeading = rows.length === 1 && rows[0]?.details?.label === null;
         return (
           <View
-            key={pool.driver}
+            key={`${pool.driver}:${providerKind ?? ""}`}
             layout={{ gap: 16, padding: 16 }}
             style={{ background: theme.groupedCard, cornerRadius: 24, cornerCurve: "continuous" }}
           >
@@ -498,7 +505,7 @@ export function UsageLimitsSection(props: {
               <PoolWindowRow
                 key={`${window.kind}:${window.id}`}
                 pool={window}
-                color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                color={colors[colorKind ?? "codex"]}
                 now={now}
                 environmentIds={
                   selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
@@ -513,7 +520,7 @@ export function UsageLimitsSection(props: {
       })}
       {externalLinks.map((link) => (
         <View
-          key={`${link.driver}:${link.url}`}
+          key={`${link.driver}:${link.usageProviderKind ?? ""}:${link.url}`}
           layout={{ gap: 8, padding: 16, borderWidth: 1 }}
           style={{ borderColor: theme.border, cornerRadius: 12 }}
         >

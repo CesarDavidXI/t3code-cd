@@ -38,6 +38,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { selectPresentations, useNowMinuteMs } from "./UsageLimits.tsx";
+import { PROVIDER_LABEL } from "./usageProviders.ts";
 
 const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
   reset: msg("Reset applied. Your windows have cleared."),
@@ -186,7 +187,11 @@ export function UsageAccountScreen() {
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
   const pool = collectLimitPools(accounts, now)
-    .find((candidate) => candidate.driver === account?.driver)
+    .find(
+      (candidate) =>
+        candidate.driver === account?.driver &&
+        candidate.accounts[0]?.usageProviderKind === account?.usageProviderKind,
+    )
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
@@ -208,7 +213,10 @@ export function UsageAccountScreen() {
         <>
           <View layout={{ gap: 8 }}>
             <Text fontSize={20} fontWeight="bold" color={theme.foreground}>
-              {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
+              {account.displayName ??
+                (account.usageProviderKind
+                  ? PROVIDER_LABEL[account.usageProviderKind]
+                  : (providerClients.get(account.driver)?.label ?? account.driver))}
             </Text>
             {account.email ? (
               <Pressable

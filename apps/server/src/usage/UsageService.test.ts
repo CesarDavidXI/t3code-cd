@@ -489,6 +489,55 @@ describe("Codex usage history", () => {
 });
 
 describe("UsageService", () => {
+  it.effect("discovers Copilot transcripts from an enabled ACP Copilot instance", () =>
+    Effect.gen(function* () {
+      const { home, settings } = yield* setup;
+      const copilotHome = NodePath.join(home, "copilot-home");
+      const eventsPath = NodePath.join(
+        copilotHome,
+        "session-state",
+        "copilot-session",
+        "events.jsonl",
+      );
+      yield* Effect.promise(() => NodeFSP.mkdir(NodePath.dirname(eventsPath), { recursive: true }));
+      const eventLine = JSON.stringify({
+        type: "assistant.usage",
+        timestamp: "2026-08-01T10:00:00Z",
+        id: "event-1",
+        data: { responseModel: "gpt-4.1", inputTokens: 20, outputTokens: 11 },
+      });
+      yield* Effect.promise(() => NodeFSP.writeFile(eventsPath, `{\n${eventLine}\n${eventLine}\n`));
+      const instanceId = ProviderInstanceId.make("acpRegistry_github_copilot");
+      const copilotSettings = {
+        ...settings,
+        providerInstances: {
+          ...settings.providerInstances,
+          [instanceId]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            config: { source: "registry", agentId: "github-copilot-cli" },
+          },
+        },
+      };
+      yield* Effect.gen(function* () {
+        const service = yield* UsageService.make;
+        const summary = yield* service.readSummary(WINDOW);
+        const bucket = summary.buckets.find((item) => item.provider === "copilot");
+        assert.ok(bucket);
+        assert.strictEqual(bucket.totals.outputTokens, 11);
+      }).pipe(
+        Effect.provide(
+          layerService({
+            prefix: "usage-service-acp-copilot",
+            home,
+            settings: copilotSettings,
+            environment: { COPILOT_HOME: copilotHome },
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "isolates sample receipts when another Codex instance is unasked, denied or disabled",
     () =>
@@ -3057,7 +3106,7 @@ describe("UsageService", () => {
           assert.notInclude(persistedText, cursorSecret);
           assert.notInclude(persistedText, mcpSecret);
           assert.notInclude(persistedText, "--no-mcp");
-          assert.include(persistedText, piSessionDir);
+          assert.include(persistedText, JSON.stringify(piSessionDir).slice(1, -1));
           assert.include(persistedText, "sha256:");
 
           // Restart serves provisional directly from usage-summary-cache-v1.json with refreshing: true.
