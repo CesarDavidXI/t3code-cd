@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          assets=(release/*.exe release/*.blockmap release/latest*.yml)
+          assets=(release/*.exe release/*.blockmap release/latest*.yml release/nightly*.yml)
           if [[ ${#assets[@]} -eq 0 ]]; then
             echo "::error::No release assets found in release/"
             exit 1
