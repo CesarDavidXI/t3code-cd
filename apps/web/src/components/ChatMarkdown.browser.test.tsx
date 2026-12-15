@@ -699,7 +699,7 @@ describe("ChatMarkdown details", () => {
 });
 
 describe("ChatMarkdown streaming", () => {
-  it("runs only a complete single-line shell block after a click", async () => {
+  it("runs complete shell blocks including multiline and PowerShell after a click", async () => {
     setup();
     const onRunShellCommand = vi.fn();
     const message = (text: string, isStreaming = false) => (
@@ -719,22 +719,27 @@ describe("ChatMarkdown streaming", () => {
     await act(async () => runButtons()[0]!.click());
     expect(onRunShellCommand).toHaveBeenCalledExactlyOnceWith("echo hello");
 
+    await rerender(message("```powershell\necho one\necho two\n```"));
+    expect(runButtons()).toHaveLength(1);
+    await act(async () => runButtons()[0]!.click());
+    expect(onRunShellCommand).toHaveBeenLastCalledWith("echo one\necho two");
+
     for (const text of [
       "~~~bash\necho tilde\n~~~",
       "> ```bash\n> echo quote\n> ```",
       "````bash\necho four\n````",
       "- Command\n\n  ```bash\n  echo list\n  ```",
       "```bash\r\necho crlf\r\n```\r",
+      "```ps1\nGet-ChildItem\n```",
+      "```PowerShell\nGet-Location\n```",
     ]) {
       await rerender(message(text));
       expect(runButtons()).toHaveLength(1);
     }
 
     for (const text of [
-      "```bash\necho one\necho two\n```",
       "```typescript\necho hello\n```",
       "```bash\n\n```",
-      "```bash\necho hello\n\n```",
       "```bash\necho hello\\\n```",
       "```bash\necho safe \u202e#\n```",
       "```bash\necho incomplete",

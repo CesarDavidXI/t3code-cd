@@ -2123,7 +2123,7 @@ describe("AcpAdapter", () => {
             yield* launch("task-a", "Describe a.txt", "sync");
             yield* launch("task-b", "Describe b.txt", "sync");
             yield* launch("task-bg", "List directory", "background");
-            yield* raw("subagent.started", { toolCallId: "task-a" }, "agent-a");
+            yield* raw("subagent.started", { toolCallId: "task-a", model: "model-a" }, "agent-a");
             yield* raw("subagent.started", { toolCallId: "task-b" }, "agent-b");
             yield* raw("subagent.started", { toolCallId: "task-bg" }, "agent-bg");
             yield* ctrl.emitSessionUpdate(
@@ -2134,6 +2134,11 @@ describe("AcpAdapter", () => {
             yield* copilotTool("view-a", "Viewing a.txt", "read", "completed", "a.txt", "agent-a");
             yield* chunk("`a.txt` says", "task-a");
             yield* agentChunk("`b.txt` has", "agent-b");
+            yield* raw(
+              "assistant.usage",
+              { responseModel: "model-b", inputTokens: 10, outputTokens: 5 },
+              "agent-b",
+            );
             yield* chunk(" hello.", "task-a");
             yield* chunk("a.txt", "task-bg");
             yield* agentChunk(" three lines.", "agent-b");
@@ -2163,7 +2168,11 @@ describe("AcpAdapter", () => {
               "agent-bg",
             );
             yield* agentChunk(" b.txt", "agent-bg");
-            yield* raw("subagent.completed", { toolCallId: "task-bg" }, "agent-bg");
+            yield* raw(
+              "subagent.completed",
+              { toolCallId: "task-bg", firstDispatchedModel: "model-bg" },
+              "agent-bg",
+            );
             return END_TURN;
           }),
         },
@@ -2192,12 +2201,12 @@ describe("AcpAdapter", () => {
       );
       assert.deepEqual(
         Object.fromEntries(
-          [...tasks].map(([id, t]) => [id, [t.status, lastText(t.childThreadId)]]),
+          [...tasks].map(([id, t]) => [id, [t.status, t.model, lastText(t.childThreadId)]]),
         ),
         {
-          "task-a": ["completed", "`a.txt` says hello."],
-          "task-b": ["completed", "`b.txt` has three lines."],
-          "task-bg": ["completed", "a.txt b.txt"],
+          "task-a": ["completed", "model-a", "`a.txt` says hello."],
+          "task-b": ["completed", "model-b", "`b.txt` has three lines."],
+          "task-bg": ["completed", "model-bg", "a.txt b.txt"],
         },
       );
       for (const [task, title] of [
@@ -5082,6 +5091,67 @@ describe("AcpAdapter", () => {
 
         yield* acp.thread.turn("Start native turn 4", { appContext: ctx("Note D") });
         assert.notInclude(prompts.at(-1) ?? "", "external_mcp_app_item-1");
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "negotiates _session/steering when initialize advertises _meta.steering.supported",
+    () =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const gate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
+        const steerRequests: Array<{ readonly method: string; readonly payload: unknown }> = [];
+        const outcomes: Array<Record<string, unknown>> = [
+          { outcome: "injected" },
+          { outcome: "promptRequired", reason: "noRunningTurn" },
+          { outcome: "failed", reason: "queue full" },
+        ];
+        const acp = yield* openAcpHarness({
+          runtime: {
+            initializeResult: acpInit({ _meta: { steering: { supported: true } } }),
+            onPrompt: () =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(started, undefined);
+                return yield* Deferred.await(gate);
+              }),
+            onRequest: (method, payload) =>
+              Effect.sync(() => {
+                steerRequests.push({ method, payload });
+                return outcomes.shift() ?? { outcome: "injected" };
+              }),
+          },
+        });
+        assert.isTrue(
+          acp.harness.session.providerSession.capabilities.turns.supportsActiveSteering,
+        );
+        const turn = yield* acp.thread.startTurn("Start work");
+        yield* Deferred.await(started);
+
+        yield* turn.steer("Adjust course");
+        assert.equal(steerRequests.length, 1);
+        assert.equal(steerRequests[0]?.method, "_session/steering");
+        assert.deepEqual(steerRequests[0]?.payload, {
+          sessionId: "mock-session-1",
+          prompt: [{ type: "text", text: "Adjust course" }],
+          _meta: { steering: { idleBehavior: "promptRequired" } },
+        });
+
+        const declined = yield* Effect.exit(turn.steer("Late steer"));
+        assert.isTrue(Exit.isFailure(declined));
+        if (Exit.isFailure(declined)) {
+          const failure = Cause.squash(declined.cause) as { readonly _tag?: string };
+          assert.equal(failure._tag, "ProviderAdapterSteerDeclinedError");
+        }
+
+        const failed = yield* Effect.exit(turn.steer("Rejected steer"));
+        assert.isTrue(Exit.isFailure(failed));
+        if (Exit.isFailure(failed)) {
+          const failure = Cause.squash(failed.cause) as { readonly _tag?: string };
+          assert.equal(failure._tag, "ProviderAdapterSteerRunError");
+        }
+
+        yield* Deferred.succeed(gate, END_TURN);
+        yield* turn.awaitTerminal();
       }).pipe(Effect.provide(layerTest)),
   );
 });

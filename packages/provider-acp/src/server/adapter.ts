@@ -321,6 +321,11 @@ export interface AcpAdapterExtensionContext {
     readonly status: "completed" | "failed" | "cancelled";
     readonly result: string | null;
   }) => Effect.Effect<void>;
+  readonly reportSubagentModel: (notice: {
+    readonly sessionId: string;
+    readonly childSessionId: string;
+    readonly model: string;
+  }) => Effect.Effect<void>;
   readonly applyBackgroundTaskMutation: (mutation: {
     readonly sessionId: string;
     readonly taskId: string;
@@ -1243,12 +1248,31 @@ function isCompactCommand(message: ProviderAdapter.ProviderAdapterTurnMessage): 
   return /^\/compact(?:\s|$)/.test(message.text.trim()) && message.attachments.length === 0;
 }
 
+const ACP_STEERING_METHOD = "_session/steering";
+
+const AcpSteeringCapabilityMeta = Schema.Struct({
+  steering: Schema.Struct({ supported: Schema.Literal(true) }),
+});
+const decodeAcpSteeringCapabilityMeta = Schema.decodeUnknownOption(AcpSteeringCapabilityMeta);
+
+const AcpSteeringResult = Schema.Struct({
+  outcome: Schema.Literals(["injected", "startedNewTurn", "promptRequired", "failed"]),
+  reason: Schema.optionalKey(Schema.String),
+});
+const decodeAcpSteeringResult = Schema.decodeUnknownOption(AcpSteeringResult);
+
+function supportsAcpExtensionSteering(
+  initializeResult: AcpSessionRuntime.AcpSessionRuntimeStartResult["initializeResult"],
+): boolean {
+  return Option.isSome(decodeAcpSteeringCapabilityMeta(initializeResult._meta));
+}
+
 function negotiatedCapabilities(
   base: OrchestrationV2ProviderCapabilities,
   started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
   modelOptionArrivesLate: boolean,
   forksFromTurn: boolean,
-  steersWithPrompt: boolean,
+  supportsActiveSteering: boolean,
 ): OrchestrationV2ProviderCapabilities {
   const agent = started.initializeResult.agentCapabilities ?? {};
   const session = agent.sessionCapabilities;
@@ -1271,7 +1295,7 @@ function negotiatedCapabilities(
     },
     turns: {
       ...base.turns,
-      supportsActiveSteering: base.turns.supportsActiveSteering || steersWithPrompt,
+      supportsActiveSteering: base.turns.supportsActiveSteering || supportsActiveSteering,
     },
     tools: {
       ...base.tools,
@@ -2187,6 +2211,7 @@ interface ActiveAcpTurn {
   readonly toolStartedAt: Map<string, DateTime.Utc>;
   readonly subagents: Map<string, ActiveAcpSubagent>;
   readonly subagentsBySessionId: Map<string, ActiveAcpSubagent>;
+  readonly pendingSubagentModels: Map<string, string>;
   readonly pendingSubagentNotifications: Map<string, Array<EffectAcpSchema.SessionNotification>>;
   readonly toolCallIdsByBackgroundTaskId: Map<string, string>;
   /** Command ACKs register null; terminal results wait here for prompt settlement. */
@@ -5663,6 +5688,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const turnItemOrdinal =
             existing?.turnItemOrdinal ?? (yield* resolveItemOrdinal(context, nativeTaskId));
           const taskStatus = update.status;
+          const pendingModel =
+            update.childSessionId === null
+              ? undefined
+              : context.pendingSubagentModels.get(update.childSessionId);
+          if (update.childSessionId !== null) {
+            context.pendingSubagentModels.delete(update.childSessionId);
+          }
           const task: OrchestrationV2Subagent = withSubagentParked(
             {
               ...(existing?.task ?? {
@@ -5682,7 +5714,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 result: null,
                 startedAt: now,
               }),
-              model: update.model?.trim() || existing?.task.model || null,
+              model: update.model?.trim() || existing?.task.model || pendingModel || null,
               status: taskStatus,
               result: update.result ?? existing?.task.result ?? null,
               completedAt: acpSubagentStatusIsTerminal(taskStatus) ? now : null,
@@ -9402,6 +9434,48 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return true;
         });
 
+        const reportSubagentModelFromNotice = Effect.fnUntraced(function* (notice: {
+          readonly childSessionId: string;
+          readonly model: string;
+        }) {
+          const model = notice.model.trim();
+          if (model.length === 0) return;
+          const context = yield* Ref.get(activeTurn);
+          const activeSubagent =
+            context === null ? undefined : context.subagentsBySessionId.get(notice.childSessionId);
+          if (activeSubagent !== undefined) {
+            if (activeSubagent.task.model === model) return;
+            activeSubagent.task = { ...activeSubagent.task, model, updatedAt: yield* DateTime.now };
+            yield* emitProviderEvent({
+              type: "subagent.updated",
+              driver,
+              subagent: activeSubagent.task,
+            });
+            return;
+          }
+          const carryover = yield* Ref.get(carryoverSubagents);
+          if (carryover !== null && carryover.sessionId === (yield* Ref.get(activeSessionId))) {
+            const match = carryover.subagents.find(
+              (candidate) =>
+                candidate.childSessionId === notice.childSessionId ||
+                candidate.task.nativeTaskRef?.nativeId === notice.childSessionId,
+            );
+            if (match !== undefined) {
+              if (match.task.model === model) return;
+              match.task = { ...match.task, model, updatedAt: yield* DateTime.now };
+              yield* emitProviderEvent({
+                type: "subagent.updated",
+                driver,
+                subagent: match.task,
+              });
+              return;
+            }
+          }
+          if (context !== null) {
+            context.pendingSubagentModels.set(notice.childSessionId, model);
+          }
+        });
+
         const finishSubagentFromNotice = Effect.fnUntraced(function* (notice: {
           readonly childSessionId: string;
           readonly status: "completed" | "failed" | "cancelled";
@@ -10291,6 +10365,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     yield* finishSubagentFromNotice(notice);
                   }),
                 ).pipe(Effect.asVoid),
+              reportSubagentModel: (notice) =>
+                runRuntimeCallbackAtGeneration(
+                  handlerGeneration,
+                  Effect.gen(function* () {
+                    if (yield* Ref.get(stoppedRunQuarantine)) return;
+                    if ((yield* Ref.get(activeSessionId)) !== notice.sessionId) return;
+                    yield* reportSubagentModelFromNotice(notice);
+                  }),
+                ).pipe(Effect.asVoid),
               markSessionCompacted: (sessionId) =>
                 runRuntimeCallbackAtGeneration(
                   handlerGeneration,
@@ -10735,12 +10818,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         rememberTerminalEnvironment(started.sessionId, yield* readMcpContext(input.threadId));
         yield* runtime.drainEvents;
         const steersWithPrompt = flavor.steersWithPrompt?.(started.initializeResult) === true;
+        const steersWithExtension =
+          !steersWithPrompt &&
+          flavor.steering === undefined &&
+          supportsAcpExtensionSteering(started.initializeResult);
         const capabilities = negotiatedCapabilities(
           yield* readCapabilities,
           started,
           flavor.modelOptionArrivesLate === true,
           flavor.forkFromTurn?.supported(started.initializeResult) === true,
-          steersWithPrompt,
+          steersWithPrompt || steersWithExtension,
         );
         const canLoadSession = started.initializeResult.agentCapabilities?.loadSession === true;
         const canResumeSession =
@@ -12863,6 +12950,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               toolStartedAt: new Map(),
               subagents: new Map(),
               subagentsBySessionId: new Map(),
+              pendingSubagentModels: new Map(),
               pendingSubagentNotifications: new Map(),
               toolCallIdsByBackgroundTaskId: new Map(),
               backgroundCommands: new Map(),
@@ -13779,7 +13867,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const steering = flavor.steering;
               // A text-only steer leaves attachments to the orchestrator's restart.
               if (
-                steering === undefined ||
+                (steering === undefined && !steersWithExtension) ||
                 (turnInput.message.attachments.length > 0 &&
                   flavor.capabilities.turns.activeSteeringAcceptsAttachments === false)
               ) {
@@ -13833,12 +13921,39 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     : appContextEntries.map(formatAcpAppContextEntry).join("\n");
               const appContextSequence =
                 appContextEntries.length === 0 ? 0 : ++context.appContextSequence;
-              const steerId = yield* steering.send(
-                runtime,
-                context.nativeThreadId,
-                steerText,
-                images,
-              );
+              let steerId: string | undefined;
+              if (steering !== undefined) {
+                steerId = yield* steering.send(runtime, context.nativeThreadId, steerText, images);
+              } else {
+                const prompt: Array<EffectAcpSchema.ContentBlock> = [
+                  ...(steerText.length > 0 ? [{ type: "text" as const, text: steerText }] : []),
+                  ...images,
+                ];
+                const result = yield* runtime.request(ACP_STEERING_METHOD, {
+                  sessionId: context.nativeThreadId,
+                  prompt,
+                  _meta: { steering: { idleBehavior: "promptRequired" } },
+                });
+                const decoded = decodeAcpSteeringResult(result);
+                if (Option.isNone(decoded) || decoded.value.outcome === "failed") {
+                  return yield* new EffectAcpErrors.AcpRequestError({
+                    code: -32603,
+                    errorMessage:
+                      Option.isSome(decoded) && decoded.value.reason !== undefined
+                        ? decoded.value.reason
+                        : "Agent did not accept the steering message.",
+                    method: ACP_STEERING_METHOD,
+                    data: result,
+                  });
+                }
+                if (decoded.value.outcome === "promptRequired") {
+                  return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                    driver,
+                    providerThreadId: turnInput.providerThread.id,
+                    providerTurnId: turnInput.providerTurnId,
+                  });
+                }
+              }
               let steerConfirmed = true;
               if (steerId !== undefined) {
                 const injected = steerInjection(steerId);

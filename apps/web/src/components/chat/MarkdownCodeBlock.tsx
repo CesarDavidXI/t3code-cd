@@ -171,17 +171,18 @@ export function MarkdownCodeBlock({
   const wrapped = wrapOverride ?? defaultWrapped;
   const wrapLabel = wrapped ? gt`Disable line wrap` : gt`Wrap lines`;
   const copyLabel = copied ? gt`Copied` : gt`Copy code`;
-  const command = code.trim();
+  const normalizedCode = code.replace(/\r\n/g, "\n");
+  const command = normalizedCode.trim();
   const canRun =
     onRunShellCommand !== undefined &&
     !isStreaming &&
-    /^(?:sh|bash|zsh|fish|shell|powershell|pwsh)$/.test(language) &&
-    code.endsWith("\n") &&
+    /^(?:sh|bash|zsh|fish|shell|powershell|pwsh|ps1|ps)$/i.test(language) &&
+    normalizedCode.endsWith("\n") &&
     command.length > 0 &&
     !command.endsWith("\\") &&
-    // Control and invisible format characters (bidi overrides, zero-width) can
-    // make the rendered command differ from what the terminal would receive.
-    !/[\p{Cc}\p{Cf}]/u.test(code.slice(0, -1));
+    // Control (other than line breaks) and invisible format characters (bidi overrides,
+    // zero-width) can make the rendered command differ from what the terminal would receive.
+    !/[\p{Cc}\p{Cf}]/u.test(command.replace(/\n/g, ""));
 
   const handleCopy = () => copyToClipboard(code.endsWith("\n") ? code.slice(0, -1) : code);
 

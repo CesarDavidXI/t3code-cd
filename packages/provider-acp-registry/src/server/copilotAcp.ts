@@ -178,6 +178,12 @@ function copilotToolIdentity(data: Record<string, unknown>): CopilotToolIdentity
     : undefined;
 }
 
+function readCopilotSubagentModel(data: Record<string, unknown>): string | undefined {
+  return [data.model, data.firstDispatchedModel]
+    .find((value): value is string => typeof value === "string" && value.trim() !== "")
+    ?.trim();
+}
+
 export function makeCopilotSubagentRouting() {
   const sessions = new Map<string, CopilotSessionAttribution>();
   const session = (sessionId: string) => {
@@ -202,13 +208,25 @@ export function makeCopilotSubagentRouting() {
     context.runtime.handleExtNotification(COPILOT_SESSION_EVENT, CopilotSessionEvent, (event) => {
       const data = event.data ?? {};
       switch (event.type) {
-        case "assistant.usage":
-          if (event.agentId !== undefined || event.checkpoint) return Effect.void;
+        case "assistant.usage": {
+          if (event.checkpoint) return Effect.void;
+          const usage = readCopilotAssistantUsage(data);
+          if (event.agentId !== undefined) {
+            const task = sessions.get(event.sessionId)?.taskByAgentId.get(event.agentId);
+            return task !== undefined && usage.model !== undefined
+              ? context.reportSubagentModel({
+                  sessionId: event.sessionId,
+                  childSessionId: childSessionId(task),
+                  model: usage.model,
+                })
+              : Effect.void;
+          }
           return context.reportTurnUsage({
             sessionId: event.sessionId,
             ...(typeof event.id === "string" ? { eventId: event.id } : {}),
-            ...readCopilotAssistantUsage(data),
+            ...usage,
           });
+        }
         case "assistant.message_delta":
         case "assistant.reasoning_delta": {
           if (typeof data.deltaContent !== "string") return Effect.void;
@@ -228,10 +246,18 @@ export function makeCopilotSubagentRouting() {
           return Effect.void;
         }
         case "subagent.started": {
-          if (event.agentId !== undefined && typeof data.toolCallId === "string") {
+          if (typeof data.toolCallId !== "string") return Effect.void;
+          if (event.agentId !== undefined) {
             session(event.sessionId).taskByAgentId.set(event.agentId, data.toolCallId);
           }
-          return Effect.void;
+          const model = readCopilotSubagentModel(data);
+          return model === undefined
+            ? Effect.void
+            : context.reportSubagentModel({
+                sessionId: event.sessionId,
+                childSessionId: childSessionId(data.toolCallId),
+                model,
+              });
         }
         case "tool.execution_start": {
           const identity = copilotToolIdentity(data);
@@ -248,13 +274,24 @@ export function makeCopilotSubagentRouting() {
             release(event.sessionId, current);
           }
           if (typeof data.toolCallId !== "string") return Effect.void;
+          const targetChildSessionId = childSessionId(data.toolCallId);
+          const model = readCopilotSubagentModel(data);
           // Background tasks end only here; their tool call settles at launch.
-          return context.finishSubagent({
+          const finish = context.finishSubagent({
             sessionId: event.sessionId,
-            childSessionId: childSessionId(data.toolCallId),
+            childSessionId: targetChildSessionId,
             status: event.type === "subagent.failed" ? "failed" : "completed",
             result: typeof data.error === "string" ? data.error : null,
           });
+          return model === undefined
+            ? finish
+            : context
+                .reportSubagentModel({
+                  sessionId: event.sessionId,
+                  childSessionId: targetChildSessionId,
+                  model,
+                })
+                .pipe(Effect.andThen(finish));
         }
         // Copilot sends no ACP compaction_update; agentId marks a subagent's own compaction.
         // Older Copilot builds report a successful compaction without `outcome`.
