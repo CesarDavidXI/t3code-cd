@@ -350,6 +350,10 @@ export interface AcpAdapterExtensionContext {
     readonly tokens?: EffectAcpSchema.Usage;
     readonly credits?: NonNullable<TurnTokenUsage["aiCredits"]>;
   }) => Effect.Effect<void>;
+  readonly reportContextUsage: (notice: {
+    readonly sessionId: string;
+    readonly usage: ThreadTokenUsageSnapshot;
+  }) => Effect.Effect<void>;
   readonly requestUserInput: (
     input: AcpAdapterUserInputRequest,
     requestContext: EffectAcpProtocol.AcpRequestContext,
@@ -8402,11 +8406,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
+              const usage =
+                stateEvent.usage.maxTokens === undefined
+                  ? yield* withModelContextWindow(notification.sessionId, stateEvent.usage)
+                  : stateEvent.usage;
               yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
+                new Map(current).set(notification.sessionId, usage),
               );
               if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+                context.contextUsage = usage;
               }
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {
@@ -10417,6 +10425,64 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     )
                       return;
                     context.nativeUsage.set(notice.eventId ?? Symbol(), notice);
+                    yield* emitProviderEvent({
+                      type: "provider_turn.updated",
+                      driver,
+                      providerTurn: providerTurnPayload(context, "running", null),
+                    });
+                    if (notice.tokens !== undefined) {
+                      const previous = (yield* Ref.get(contextUsageBySessionId)).get(
+                        notice.sessionId,
+                      );
+                      const breakdown = {
+                        inputTokens: notice.tokens.inputTokens,
+                        outputTokens: notice.tokens.outputTokens,
+                        ...(notice.tokens.cachedReadTokens != null
+                          ? { cachedInputTokens: notice.tokens.cachedReadTokens }
+                          : {}),
+                        ...(notice.tokens.thoughtTokens != null
+                          ? { reasoningOutputTokens: notice.tokens.thoughtTokens }
+                          : {}),
+                      };
+                      const baseUsage: ThreadTokenUsageSnapshot =
+                        previous === undefined
+                          ? { usedTokens: notice.tokens.totalTokens, ...breakdown }
+                          : { ...previous, ...breakdown };
+                      const usage =
+                        baseUsage.maxTokens === undefined
+                          ? yield* withModelContextWindow(notice.sessionId, baseUsage)
+                          : baseUsage;
+                      yield* Ref.update(contextUsageBySessionId, (current) =>
+                        new Map(current).set(notice.sessionId, usage),
+                      );
+                      context.contextUsage = usage;
+                      yield* publishProviderThreadState(notice.sessionId, context);
+                    }
+                  }),
+                ).pipe(Effect.asVoid),
+              reportContextUsage: (notice) =>
+                runRuntimeCallbackAtGeneration(
+                  handlerGeneration,
+                  Effect.gen(function* () {
+                    if (yield* Ref.get(stoppedRunQuarantine)) return;
+                    const previous = (yield* Ref.get(contextUsageBySessionId)).get(
+                      notice.sessionId,
+                    );
+                    const merged: ThreadTokenUsageSnapshot =
+                      previous === undefined ? notice.usage : { ...previous, ...notice.usage };
+                    const usage =
+                      merged.maxTokens === undefined
+                        ? yield* withModelContextWindow(notice.sessionId, merged)
+                        : merged;
+                    if (previous !== undefined && Equal.equals(previous, usage)) return;
+                    yield* Ref.update(contextUsageBySessionId, (current) =>
+                      new Map(current).set(notice.sessionId, usage),
+                    );
+                    const context = yield* Ref.get(activeTurn);
+                    if (context?.nativeThreadId === notice.sessionId) {
+                      context.contextUsage = usage;
+                    }
+                    yield* publishProviderThreadState(notice.sessionId, context);
                   }),
                 ).pipe(Effect.asVoid),
               applyBackgroundTaskMutation: (incoming) =>
@@ -11320,7 +11386,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             startedAt: context.startedAt,
             completedAt,
             ...(models.size === 1 ? { model: [...models][0]! } : {}),
-            ...(status === "running" || status === "pending"
+            ...(status === "pending" ||
+            (status === "running" &&
+              context.nativeUsage.size === 0 &&
+              context.promptUsage === undefined)
               ? {}
               : {
                   // The prompt tap only captures usage for flavors that declared

@@ -30,7 +30,11 @@ import * as Stream from "effect/Stream";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpRegistrySupport from "./AcpRegistrySupport.ts";
 import { copilotAuthLauncher } from "./copilotAuth.ts";
-import { readCopilotAssistantUsage, resolveCopilotNativeBinary } from "./copilotAcp.ts";
+import {
+  readCopilotAssistantUsage,
+  readCopilotUsageInfo,
+  resolveCopilotNativeBinary,
+} from "./copilotAcp.ts";
 import {
   AcpRegistryDriver,
   applyAcpRegistryLiveConfiguration,
@@ -128,6 +132,17 @@ describe("Copilot assistant usage", () => {
       credits: { nanoCredits: 13904100, status: "complete" },
     });
     expect(readCopilotAssistantUsage({ cost: 1 })).toEqual({});
+  });
+
+  it("reads Copilot session.usage_info context window counts", () => {
+    expect(readCopilotUsageInfo({ currentTokens: 12_500, tokenLimit: 200_000 })).toEqual({
+      usedTokens: 12_500,
+      maxTokens: 200_000,
+    });
+    expect(readCopilotUsageInfo({ currentTokens: 4_000, tokenLimit: 0 })).toEqual({
+      usedTokens: 4_000,
+    });
+    expect(readCopilotUsageInfo({ tokenLimit: 200_000 })).toBeUndefined();
   });
 });
 

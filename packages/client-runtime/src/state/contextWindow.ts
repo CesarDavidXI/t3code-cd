@@ -94,6 +94,136 @@ export function latestProviderTurnTokenUsage(
   );
 }
 
+const MIN_GENERATION_SPEED_DURATION_MS = 50;
+
+export interface SessionGenerationSpeed {
+  readonly outputTokens: number;
+  readonly startedAtMs: number;
+  readonly completedAtMs: number | null;
+  readonly tokensPerSecond: number | null;
+  readonly isLive: boolean;
+}
+
+export interface SessionTokenUsageSummary {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cachedInputTokens: number;
+  readonly totalTokens: number;
+  readonly turnCount: number;
+  readonly speed: SessionGenerationSpeed | null;
+}
+
+export function computeTokensPerSecond(
+  outputTokens: number,
+  startedAtMs: number,
+  endAtMs: number,
+): number | null {
+  if (!Number.isFinite(outputTokens) || outputTokens <= 0) return null;
+  const durationMs = endAtMs - startedAtMs;
+  if (!Number.isFinite(durationMs) || durationMs < MIN_GENERATION_SPEED_DURATION_MS) return null;
+  return outputTokens / (durationMs / 1000);
+}
+
+/**
+ * Cumulative session token totals across kept turns on the active provider thread, plus the
+ * latest (or currently running) turn's output generation speed. Returns null when no turn has
+ * reported token counts yet.
+ */
+export function deriveSessionTokenUsage(
+  turns: ReadonlyArray<
+    Pick<
+      OrchestrationV2ProviderTurn,
+      "providerThreadId" | "status" | "startedAt" | "completedAt" | "turnTokenUsage" | "tokenUsage"
+    >
+  >,
+  providerThread?: Pick<OrchestrationV2ProviderThread, "id"> | null,
+  nowMs?: number,
+): SessionTokenUsageSummary | null {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cachedInputTokens = 0;
+  let turnCount = 0;
+  let speed: SessionGenerationSpeed | null = null;
+
+  for (const turn of turns) {
+    if (providerThread != null && turn.providerThreadId !== providerThread.id) continue;
+
+    let turnInput: number | undefined;
+    let turnOutput: number | undefined;
+    let turnCached: number | undefined;
+
+    if (
+      turn.turnTokenUsage !== undefined &&
+      (turn.turnTokenUsage.inputTokens !== undefined ||
+        turn.turnTokenUsage.outputTokens !== undefined)
+    ) {
+      turnInput = turn.turnTokenUsage.inputTokens;
+      turnOutput = turn.turnTokenUsage.outputTokens;
+      turnCached = turn.turnTokenUsage.cachedInputTokens;
+    } else if (
+      turn.status === "running" &&
+      turn.tokenUsage !== undefined &&
+      (turn.tokenUsage.inputTokens !== undefined || turn.tokenUsage.outputTokens !== undefined)
+    ) {
+      turnInput = turn.tokenUsage.inputTokens;
+      turnOutput = turn.tokenUsage.outputTokens;
+      turnCached = turn.tokenUsage.cachedInputTokens;
+    } else {
+      continue;
+    }
+
+    const inCount = turnInput ?? 0;
+    const outCount = turnOutput ?? 0;
+    const cachedCount = turnCached ?? 0;
+
+    inputTokens += inCount;
+    outputTokens += outCount;
+    cachedInputTokens += cachedCount;
+    turnCount += 1;
+
+    if (outCount > 0 && turn.startedAt !== null) {
+      const startedAtMs = DateTime.toEpochMillis(turn.startedAt);
+      if (turn.status === "running") {
+        const endAtMs =
+          nowMs ??
+          (turn.tokenUsage?.updatedAt !== undefined
+            ? Date.parse(turn.tokenUsage.updatedAt)
+            : Number.NaN);
+        speed = {
+          outputTokens: outCount,
+          startedAtMs,
+          completedAtMs: null,
+          tokensPerSecond: computeTokensPerSecond(outCount, startedAtMs, endAtMs),
+          isLive: true,
+        };
+      } else if (turn.completedAt !== null) {
+        const completedAtMs = DateTime.toEpochMillis(turn.completedAt);
+        const tokensPerSecond = computeTokensPerSecond(outCount, startedAtMs, completedAtMs);
+        if (tokensPerSecond !== null) {
+          speed = {
+            outputTokens: outCount,
+            startedAtMs,
+            completedAtMs,
+            tokensPerSecond,
+            isLive: false,
+          };
+        }
+      }
+    }
+  }
+
+  if (turnCount === 0) return null;
+
+  return {
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+    totalTokens: inputTokens + outputTokens,
+    turnCount,
+    speed,
+  };
+}
+
 type CompactionItem = Extract<ThreadStructureTurnItem, { readonly type: "compaction" }>;
 
 // A retired provider thread's items say nothing about the active conversation.

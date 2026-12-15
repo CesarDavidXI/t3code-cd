@@ -71,6 +71,7 @@ export const copilotClientCapabilitiesMeta = {
       "assistant.turn_start",
       "assistant.idle",
       "assistant.usage",
+      "session.usage_info",
       "tool.execution_start",
     ],
   },
@@ -107,6 +108,16 @@ const CopilotSessionEvent = Schema.Struct({
 
 function nonNegativeCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+export function readCopilotUsageInfo(data: Record<string, unknown>) {
+  const currentTokens = nonNegativeCount(data.currentTokens);
+  if (currentTokens === undefined) return undefined;
+  const tokenLimit = nonNegativeCount(data.tokenLimit);
+  return {
+    usedTokens: currentTokens,
+    ...(tokenLimit !== undefined && tokenLimit > 0 ? { maxTokens: tokenLimit } : {}),
+  };
 }
 
 export function readCopilotAssistantUsage(data: Record<string, unknown>) {
@@ -225,6 +236,15 @@ export function makeCopilotSubagentRouting() {
             sessionId: event.sessionId,
             ...(typeof event.id === "string" ? { eventId: event.id } : {}),
             ...usage,
+          });
+        }
+        case "session.usage_info": {
+          if (event.agentId !== undefined) return Effect.void;
+          const usage = readCopilotUsageInfo(data);
+          if (usage === undefined) return Effect.void;
+          return context.reportContextUsage({
+            sessionId: event.sessionId,
+            usage,
           });
         }
         case "assistant.message_delta":

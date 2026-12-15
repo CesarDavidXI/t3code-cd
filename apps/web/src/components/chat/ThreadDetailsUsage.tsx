@@ -27,8 +27,14 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useNowSecond } from "../../hooks/useNowSecond";
 import { useEnvironmentScope } from "../../state/session";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import {
+  computeTokensPerSecond,
+  type ContextWindowSnapshot,
+  type SessionGenerationSpeed,
+  type SessionTokenUsageSummary,
+} from "@t3tools/client-runtime/state/context-window";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
@@ -72,6 +78,7 @@ export interface ThreadDetailsUsageInput {
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
   readonly latestTurnUsage?: TurnTokenUsage | null;
+  readonly sessionUsage?: SessionTokenUsageSummary | null;
 }
 
 export type UsageTone = "error" | "warning" | null;
@@ -93,6 +100,7 @@ export function ThreadDetailsUsage({
   providers,
   sources,
   latestTurnUsage,
+  sessionUsage,
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const m = useMessages();
@@ -151,8 +159,14 @@ export function ThreadDetailsUsage({
   }
   const collapsed = collapsedGroups(saved);
   const turnUsage =
-    latestTurnUsage?.models?.length || latestTurnUsage?.aiCredits ? latestTurnUsage : null;
-  if (!resolved && quotas.length === 0 && !turnUsage) return null;
+    latestTurnUsage &&
+    (latestTurnUsage.models?.length ||
+      latestTurnUsage.aiCredits ||
+      latestTurnUsage.inputTokens !== undefined ||
+      latestTurnUsage.outputTokens !== undefined)
+      ? latestTurnUsage
+      : null;
+  if (!resolved && quotas.length === 0 && !turnUsage && !sessionUsage) return null;
   const counts = new Intl.NumberFormat(locale);
   const credits = new Intl.NumberFormat(locale, { maximumFractionDigits: 9 });
 
@@ -291,6 +305,48 @@ export function ThreadDetailsUsage({
             </Collapsible>
           );
         })}
+        {sessionUsage ? (
+          <>
+            <UsageRow
+              label={gt`Session tokens`}
+              fill={null}
+              tone={null}
+              value={formatContextWindowTokens(sessionUsage.totalTokens, locale)}
+              tooltip={
+                <>
+                  <span className="text-foreground">
+                    {gt`Session tokens: ${{ total: counts.format(sessionUsage.totalTokens) }}`}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {sessionUsage.cachedInputTokens > 0
+                      ? gt`Input: ${{ tokens: counts.format(sessionUsage.inputTokens) }}, ${{ cached: counts.format(sessionUsage.cachedInputTokens) }} cached`
+                      : gt`Input: ${{ tokens: counts.format(sessionUsage.inputTokens) }}`}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {gt`Output: ${{ tokens: counts.format(sessionUsage.outputTokens) }}`}
+                  </span>
+                </>
+              }
+            />
+            {sessionUsage.speed ? (
+              sessionUsage.speed.isLive ? (
+                <LiveSessionSpeedRow speed={sessionUsage.speed} locale={locale} counts={counts} />
+              ) : (
+                <SessionSpeedRow
+                  tokensPerSecond={sessionUsage.speed.tokensPerSecond}
+                  outputTokens={sessionUsage.speed.outputTokens}
+                  durationMs={
+                    sessionUsage.speed.completedAtMs !== null
+                      ? sessionUsage.speed.completedAtMs - sessionUsage.speed.startedAtMs
+                      : null
+                  }
+                  locale={locale}
+                  counts={counts}
+                />
+              )
+            ) : null}
+          </>
+        ) : null}
       </div>
       {turnUsage && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-2 py-1.5 text-xs">
@@ -325,6 +381,76 @@ export function ThreadDetailsUsage({
         </dl>
       )}
     </ThreadDetailsSection>
+  );
+}
+
+function formatTokensPerSecond(tokensPerSecond: number, locale: string | undefined): string {
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: tokensPerSecond >= 100 ? 0 : 1,
+  }).format(tokensPerSecond);
+}
+
+function LiveSessionSpeedRow({
+  speed,
+  locale,
+  counts,
+}: {
+  readonly speed: SessionGenerationSpeed;
+  readonly locale: string | undefined;
+  readonly counts: Intl.NumberFormat;
+}) {
+  const nowMs = useNowSecond();
+  const tokensPerSecond =
+    computeTokensPerSecond(speed.outputTokens, speed.startedAtMs, nowMs) ?? speed.tokensPerSecond;
+  const durationMs = Math.max(0, nowMs - speed.startedAtMs);
+  return (
+    <SessionSpeedRow
+      tokensPerSecond={tokensPerSecond}
+      outputTokens={speed.outputTokens}
+      durationMs={durationMs > 0 ? durationMs : null}
+      locale={locale}
+      counts={counts}
+    />
+  );
+}
+
+function SessionSpeedRow({
+  tokensPerSecond,
+  outputTokens,
+  durationMs,
+  locale,
+  counts,
+}: {
+  readonly tokensPerSecond: number | null;
+  readonly outputTokens: number;
+  readonly durationMs: number | null;
+  readonly locale: string | undefined;
+  readonly counts: Intl.NumberFormat;
+}) {
+  const gt = useGT();
+  if (tokensPerSecond === null) return null;
+  const rate = formatTokensPerSecond(tokensPerSecond, locale);
+  const seconds =
+    durationMs !== null && durationMs > 0
+      ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(durationMs / 1000)
+      : null;
+  return (
+    <UsageRow
+      label={gt`Speed`}
+      fill={null}
+      tone={null}
+      value={gt`${{ rate }} tok/s`}
+      tooltip={
+        <>
+          <span className="text-foreground">{gt`Generation speed: ${{ rate }} tok/s`}</span>
+          {seconds !== null ? (
+            <span className="text-muted-foreground">
+              {gt`${{ tokens: counts.format(outputTokens) }} output tokens in ${{ seconds }}s`}
+            </span>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 

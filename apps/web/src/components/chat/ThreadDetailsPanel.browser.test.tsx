@@ -271,6 +271,7 @@ function Panel({
   forceNewWorktree = false,
   onMachines = false,
   withScripts = false,
+  usage,
 }: {
   fixture: ReturnType<typeof setup>;
   draftId?: DraftId;
@@ -282,6 +283,7 @@ function Panel({
   forceNewWorktree?: boolean;
   onMachines?: boolean;
   withScripts?: boolean;
+  usage?: Parameters<typeof ThreadDetailsPanel>[0]["usage"];
 }) {
   const noop = () => {};
   const scriptResult = async () => ({ ok: true }) as never;
@@ -338,7 +340,17 @@ function Panel({
         onAddProjectScript={scriptResult}
         onUpdateProjectScript={scriptResult}
         onDeleteProjectScript={scriptResult}
-        usage={{} as never}
+        usage={
+          usage ?? {
+            providerInstanceId: null,
+            model: null,
+            providers: [],
+            sources: [],
+            contextWindow: null,
+            latestTurnUsage: null,
+            sessionUsage: null,
+          }
+        }
         taskList={null}
       />
     </ChatCanvasContext>
@@ -440,4 +452,62 @@ it("lists a linked issue when the project root is not a repository", async () =>
   await expect
     .element(page.getByRole("link", { name: "Issue PROJ-7: Linked from a plain folder" }))
     .toBeInTheDocument();
+});
+
+it("renders session tokens and generation speed when usage is reported and hides them when absent", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/plain",
+    folder: "/work/plain",
+  });
+
+  await using screen = await render(
+    <Panel
+      fixture={fixture}
+      usage={{
+        providerInstanceId: null,
+        model: null,
+        providers: [],
+        sources: [],
+        contextWindow: null,
+        latestTurnUsage: null,
+        sessionUsage: {
+          inputTokens: 10_000,
+          outputTokens: 4_200,
+          cachedInputTokens: 3_000,
+          totalTokens: 14_200,
+          turnCount: 2,
+          speed: {
+            outputTokens: 4_200,
+            startedAtMs: 1_000,
+            completedAtMs: 88_137,
+            tokensPerSecond: 48.2,
+            isLive: false,
+          },
+        },
+      }}
+    />,
+  );
+
+  await expect.element(page.getByText("Session tokens")).toBeInTheDocument();
+  await expect.element(page.getByText("14.2k")).toBeInTheDocument();
+  await expect.element(page.getByText("Speed")).toBeInTheDocument();
+  await expect.element(page.getByText("48.2 tok/s")).toBeInTheDocument();
+
+  await screen.rerender(
+    <Panel
+      fixture={fixture}
+      usage={{
+        providerInstanceId: null,
+        model: null,
+        providers: [],
+        sources: [],
+        contextWindow: null,
+        latestTurnUsage: null,
+        sessionUsage: null,
+      }}
+    />,
+  );
+
+  await expect.element(page.getByText("Session tokens")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Speed")).not.toBeInTheDocument();
 });

@@ -14,7 +14,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { compactBeforeSendTokens } from "./contextWindow.ts";
+import {
+  compactBeforeSendTokens,
+  computeTokensPerSecond,
+  deriveSessionTokenUsage,
+} from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
@@ -202,5 +206,128 @@ describe("compactBeforeSendTokens", () => {
     expect(compactBeforeSendTokens(sendInput(overrides as Parameters<typeof sendInput>[0]))).toBe(
       expected ? 293_611 : null,
     );
+  });
+});
+
+describe("deriveSessionTokenUsage", () => {
+  const activeThreadId = ProviderThreadId.make("pt-active");
+  const retiredThreadId = ProviderThreadId.make("pt-retired");
+
+  it("returns null when no turn reports token counts", () => {
+    expect(
+      deriveSessionTokenUsage(
+        [
+          {
+            providerThreadId: activeThreadId,
+            status: "completed",
+            startedAt: DateTime.makeUnsafe("2026-10-30T10:00:00.000Z"),
+            completedAt: DateTime.makeUnsafe("2026-10-30T10:00:05.000Z"),
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "unavailable",
+              hasSubagents: false,
+            },
+          },
+        ],
+        { id: activeThreadId },
+      ),
+    ).toBeNull();
+  });
+
+  it("sums cumulative session tokens on the active provider thread and computes completed turn speed", () => {
+    const summary = deriveSessionTokenUsage(
+      [
+        {
+          providerThreadId: retiredThreadId,
+          status: "completed",
+          startedAt: DateTime.makeUnsafe("2026-10-30T09:59:00.000Z"),
+          completedAt: DateTime.makeUnsafe("2026-10-30T09:59:10.000Z"),
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            hasSubagents: false,
+            inputTokens: 9_999,
+            outputTokens: 9_999,
+          },
+        },
+        {
+          providerThreadId: activeThreadId,
+          status: "completed",
+          startedAt: DateTime.makeUnsafe("2026-10-30T10:00:00.000Z"),
+          completedAt: DateTime.makeUnsafe("2026-10-30T10:00:04.000Z"),
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            hasSubagents: false,
+            inputTokens: 1_000,
+            outputTokens: 200,
+            cachedInputTokens: 300,
+          },
+        },
+        {
+          providerThreadId: activeThreadId,
+          status: "completed",
+          startedAt: DateTime.makeUnsafe("2026-10-30T10:01:00.000Z"),
+          completedAt: DateTime.makeUnsafe("2026-10-30T10:01:05.000Z"),
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            hasSubagents: false,
+            inputTokens: 2_500,
+            outputTokens: 500,
+            cachedInputTokens: 1_200,
+          },
+        },
+      ],
+      { id: activeThreadId },
+    );
+
+    expect(summary).toEqual({
+      inputTokens: 3_500,
+      outputTokens: 700,
+      cachedInputTokens: 1_500,
+      totalTokens: 4_200,
+      turnCount: 2,
+      speed: {
+        outputTokens: 500,
+        startedAtMs: Date.parse("2026-10-30T10:01:00.000Z"),
+        completedAtMs: Date.parse("2026-10-30T10:01:05.000Z"),
+        tokensPerSecond: 100,
+        isLive: false,
+      },
+    });
+  });
+
+  it("computes live generation speed while a turn is running and guards tiny durations", () => {
+    const startedAt = DateTime.makeUnsafe("2026-10-30T10:02:00.000Z");
+    const summary = deriveSessionTokenUsage(
+      [
+        {
+          providerThreadId: activeThreadId,
+          status: "running",
+          startedAt,
+          completedAt: null,
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "partial",
+            hasSubagents: false,
+            inputTokens: 800,
+            outputTokens: 250,
+          },
+        },
+      ],
+      { id: activeThreadId },
+      Date.parse("2026-10-30T10:02:05.000Z"),
+    );
+
+    expect(summary?.speed).toEqual({
+      outputTokens: 250,
+      startedAtMs: Date.parse("2026-10-30T10:02:00.000Z"),
+      completedAtMs: null,
+      tokensPerSecond: 50,
+      isLive: true,
+    });
+    expect(computeTokensPerSecond(100, 1_000, 1_020)).toBeNull();
+    expect(computeTokensPerSecond(0, 1_000, 5_000)).toBeNull();
   });
 });

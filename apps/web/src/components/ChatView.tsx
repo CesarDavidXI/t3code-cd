@@ -409,6 +409,7 @@ import { resolveThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
+  deriveSessionTokenUsage,
   hasDismissedResumeCompaction,
   keptProviderTurns,
   latestProviderTurnTokenUsage,
@@ -710,15 +711,17 @@ export default function ChatView(props: ChatViewProps) {
   const activeProviderThread = serverProjection?.providerThreads.find(
     (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
   );
+  const keptActiveProviderTurns = serverProjection ? keptProviderTurns(serverProjection) : [];
   const activeThreadLiveTokenUsage = latestProviderTurnTokenUsage(
-    serverProjection ? keptProviderTurns(serverProjection) : [],
+    keptActiveProviderTurns,
     serverProjection,
     activeProviderThread,
   );
-  const latestTurnUsage = serverProjection?.providerTurns.findLast(
+  const latestTurnUsage = keptActiveProviderTurns.findLast(
     (turn) =>
       turn.providerThreadId === activeProviderThread?.id && turn.turnTokenUsage !== undefined,
   )?.turnTokenUsage;
+  const sessionTokenUsage = deriveSessionTokenUsage(keptActiveProviderTurns, activeProviderThread);
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const loadOldestTimelineHistory = (signal: AbortSignal) => {
@@ -4715,6 +4718,7 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                     latestTurnUsage: latestTurnUsage ?? null,
+                    sessionUsage: sessionTokenUsage,
                   }}
                   taskList={detailsTaskList}
                 />

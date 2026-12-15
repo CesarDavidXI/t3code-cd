@@ -1300,6 +1300,71 @@ describe("AcpRegistryAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("publishes live Copilot turn token usage and session.usage_info context window", () =>
+    Effect.gen(function* () {
+      const reg = yield* openRegistryHarness({
+        settings: "github-copilot-cli",
+        continuationEnabled: false,
+        runtime: {
+          sessionId: "copilot-session",
+          initializeResult: COPILOT_INIT,
+          onPrompt: Effect.fn("copilotUsage.onPrompt")(function* (_p, _o, ctrl) {
+            yield* copilotEvt(ctrl, "session.usage_info", {
+              currentTokens: 12_500,
+              tokenLimit: 200_000,
+            });
+            yield* copilotEvt(ctrl, "assistant.usage", {
+              model: "auto",
+              responseModel: "claude-sonnet-4",
+              inputTokens: 1_200,
+              outputTokens: 350,
+              cacheReadTokens: 400,
+              aiCreditsStatus: "complete",
+              copilotUsage: { totalNanoAiu: 5_000_000 },
+            });
+            yield* emit(ctrl, u.chunk("Done."));
+            return { stopReason: "end_turn" as const };
+          }),
+        },
+      });
+
+      const { turn, terminal } = yield* reg.thread.turn("hello");
+      assert.equal(terminal.status, "completed");
+      const providerTurnId = yield* turn.providerTurnId;
+
+      const turnUpdates = reg.harness
+        .eventsOf("provider_turn.updated")
+        .filter((e) => e.providerTurn.id === providerTurnId)
+        .map((e) => e.providerTurn);
+      const liveUsageUpdate = turnUpdates.find(
+        (t) => t.status === "running" && t.turnTokenUsage !== undefined,
+      );
+      assert.isDefined(liveUsageUpdate);
+      assert.equal(liveUsageUpdate?.turnTokenUsage?.usageStatus, "partial");
+      assert.equal(liveUsageUpdate?.turnTokenUsage?.inputTokens, 1_200);
+      assert.equal(liveUsageUpdate?.turnTokenUsage?.outputTokens, 350);
+      assert.equal(liveUsageUpdate?.turnTokenUsage?.cachedInputTokens, 400);
+
+      const finalUsage = turnUpdates.find((t) => t.status === "completed")?.turnTokenUsage;
+      assert.equal(finalUsage?.usageStatus, "complete");
+      assert.equal(finalUsage?.inputTokens, 1_200);
+      assert.equal(finalUsage?.outputTokens, 350);
+      assert.deepEqual(finalUsage?.models, ["claude-sonnet-4"]);
+
+      const latestContextUsage = reg.harness
+        .eventsOf("provider_thread.updated")
+        .filter((e) => e.providerThread.appThreadId === reg.threadId)
+        .at(-1)?.providerThread.contextUsage;
+      assert.deepEqual(latestContextUsage, {
+        usedTokens: 12_500,
+        maxTokens: 200_000,
+        inputTokens: 1_200,
+        outputTokens: 350,
+        cachedInputTokens: 400,
+      });
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   // github/copilot-cli#5293: async shell holds session/prompt; assistant.idle signals foreground done.
   it.effect("settles Copilot's reply on assistant.idle while an async shell holds the prompt", () =>
     Effect.gen(function* () {
