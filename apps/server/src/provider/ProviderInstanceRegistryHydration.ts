@@ -11,6 +11,7 @@ import {
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isWorkProfileEnvironment } from "@t3tools/shared/otelEnvironment";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -52,8 +53,17 @@ type ProviderInstanceRegistryHydrationEnv =
   // Adapter ids read which subagent threads predate short ids.
   | SqlClient.SqlClient;
 
+interface ProviderInstanceConfigMapOptions {
+  readonly configDir: string;
+  readonly hostEnvironment: NodeJS.ProcessEnv;
+}
+
+const OPENCODE_DRIVER_KIND = ProviderDriverKind.make("opencode");
+const OPENCODE_CONFIG_DIR_ENV = "OPENCODE_CONFIG_DIR";
+
 export const deriveProviderInstanceConfigMap = (
   settings: ServerSettings,
+  options?: ProviderInstanceConfigMapOptions,
 ): ProviderInstanceConfigMap => {
   const merged: Record<string, ProviderInstanceConfig> = { ...settings.providerInstances };
 
@@ -79,6 +89,25 @@ export const deriveProviderInstanceConfigMap = (
         ...(providerInstanceConfigEnabledFlag(existing.config) === false
           ? { config: { ...(existing.config as Record<string, unknown>), enabled: true } }
           : {}),
+      };
+    }
+  }
+
+  if (
+    options !== undefined &&
+    isWorkProfileEnvironment(options.hostEnvironment) &&
+    options.hostEnvironment[OPENCODE_CONFIG_DIR_ENV] === undefined
+  ) {
+    for (const [instanceId, instance] of Object.entries(merged)) {
+      if (instance.driver !== OPENCODE_DRIVER_KIND) continue;
+      const environment = instance.environment ?? [];
+      if (environment.some((variable) => variable.name === OPENCODE_CONFIG_DIR_ENV)) continue;
+      merged[instanceId] = {
+        ...instance,
+        environment: [
+          ...environment,
+          { name: OPENCODE_CONFIG_DIR_ENV, value: options.configDir, sensitive: false },
+        ],
       };
     }
   }
@@ -138,6 +167,7 @@ export const layerSettingsWatcher = (
   settingsChanges: Stream.Stream<ServerSettings>,
   // The settings the registry was built from: a change queued during startup differs from these.
   initialSettings: ServerSettings | undefined,
+  configOptions?: ProviderInstanceConfigMapOptions,
 ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -151,7 +181,7 @@ export const layerSettingsWatcher = (
           serverSettings.getSettings.pipe(
             Effect.flatMap((current) =>
               Effect.gen(function* () {
-                yield* mutator.reconcile(deriveProviderInstanceConfigMap(current));
+                yield* mutator.reconcile(deriveProviderInstanceConfigMap(current, configOptions));
                 // Reconcile leaves instances parked on an unreadable secret alone,
                 // and a corrected secret provider is what can make them readable.
                 const next = vaultConfigs(current);
@@ -179,6 +209,13 @@ export const layer: Layer.Layer<
 > = Layer.unwrap(
   Effect.gen(function* () {
     const serverSettings = yield* Settings.ServerSettingsService;
+    const serverConfig = yield* ServerConfig.ServerConfig;
+    const path = yield* Path.Path;
+    const processEnvironment = yield* HostProcess.Environment;
+    const configOptions: ProviderInstanceConfigMapOptions = {
+      configDir: path.join(serverConfig.stateDir, "providers", "opencode"),
+      hostEnvironment: processEnvironment,
+    };
     yield* seedDevReplayInstance().pipe(
       Effect.catchCause((cause) => Effect.logWarning("Dev replay agent unavailable", cause)),
     );
@@ -190,12 +227,12 @@ export const layer: Layer.Layer<
     const initialConfigMap =
       initialSettings === undefined
         ? ({} as ProviderInstanceConfigMap)
-        : deriveProviderInstanceConfigMap(initialSettings);
+        : deriveProviderInstanceConfigMap(initialSettings, configOptions);
 
     // Drivers launch from the host environment, minus launch overrides a policy ignores.
     const hostEnvironment = ManagedProviders.providerHostEnvironment(
       serverSettings.managedPolicy,
-      yield* HostProcess.Environment,
+      processEnvironment,
     );
     // Instances of drivers the policy leaves out stay listed, as unavailable, so their threads
     // explain why instead of losing their provider.
@@ -212,7 +249,7 @@ export const layer: Layer.Layer<
       Layer.provide(SecretResolver.layer),
     );
 
-    return layerSettingsWatcher(settingsChanges, initialSettings).pipe(
+    return layerSettingsWatcher(settingsChanges, initialSettings, configOptions).pipe(
       Layer.provideMerge(layerMutable),
     );
   }),

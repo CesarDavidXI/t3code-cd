@@ -24,6 +24,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as FailoverRecoveryGuard from "../failover/FailoverRecoveryGuard.ts";
 import {
   restartContinuationBlocked,
   restartContinuationRun,
@@ -175,6 +176,7 @@ const cancelledItem = (
 
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
+  const failoverGuard = yield* FailoverRecoveryGuard.FailoverRecoveryGuard;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
@@ -1147,6 +1149,7 @@ export const make = Effect.gen(function* () {
                 }),
             ),
           );
+          if (trigger === "startup" && !(yield* failoverGuard.canRecover(threadId))) continue;
           const enabled =
             continueAfterRestart !== null &&
             resolveProjectSettings(continueAfterRestart, projection.thread.projectId).settings

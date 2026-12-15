@@ -171,7 +171,6 @@ export const make = Effect.gen(function* () {
           renderUrlHandlerDesktopEntry({
             displayName: resolveDesktopAppBranding({
               isDevelopment: linux.isDevelopment,
-              appVersion: Electron.app.getVersion(),
             }).displayName,
             execTarget,
             scheme: ElectronProtocol.getDesktopScheme(linux.isDevelopment),

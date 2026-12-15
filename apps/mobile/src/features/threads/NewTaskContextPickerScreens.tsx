@@ -30,6 +30,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { WorkProfileBadge } from "../../components/ui/WorkProfileBadge";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
@@ -76,12 +77,17 @@ function EnvironmentPickerRow(props: {
   const status =
     diagnosis?.headline ??
     (connection ? environmentStatusText({ ...connection, error: null }, messages) : gt`Offline`);
+  const isWorkProfile = presentation?.serverConfig?.environment.profile === "work";
   return (
     <View className={cn("bg-grouped-card", !props.isLast && "border-b border-border-subtle")}>
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="radio"
-          accessibilityLabel={`${props.title}, ${status}`}
+          accessibilityLabel={
+            isWorkProfile
+              ? gt`${{ environment: props.title }}, Work profile, ${{ status }}`
+              : gt`${{ environment: props.title }}, ${{ status }}`
+          }
           accessibilityState={{ checked: props.selected }}
           disabled={props.disabled}
           onPress={props.onPress}
@@ -93,9 +99,15 @@ function EnvironmentPickerRow(props: {
             tintColorClassName="accent-icon-muted"
           />
           <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-base font-t3-medium text-foreground" numberOfLines={1}>
-              {props.title}
-            </Text>
+            <View className="flex-row items-center gap-1.5">
+              <Text
+                className="min-w-0 flex-shrink text-base font-t3-medium text-foreground"
+                numberOfLines={1}
+              >
+                {props.title}
+              </Text>
+              {isWorkProfile ? <WorkProfileBadge /> : null}
+            </View>
             <View className="flex-row items-center gap-1.5">
               <ConnectionStatusDot state={connection?.phase ?? "offline"} pulse={false} size={6} />
               <Text className="shrink text-xs text-foreground-muted" numberOfLines={2}>

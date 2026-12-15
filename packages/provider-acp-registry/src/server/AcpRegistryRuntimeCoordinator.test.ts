@@ -9,6 +9,42 @@ import type { AcpRegistryAvailableCommands } from "./probe.ts";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 
 describe("AcpRegistryRuntimeCoordinator", () => {
+  it.effect("allows foreground startups to overlap while blocking background probes", () =>
+    Effect.gen(function* () {
+      const coordinator = yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
+      const firstStarted = yield* Deferred.make<void>();
+      const secondStarted = yield* Deferred.make<void>();
+      const releaseForeground = yield* Deferred.make<void>();
+
+      const first = yield* coordinator
+        .withForegroundStartup(
+          "kilo",
+          Deferred.succeed(firstStarted, undefined).pipe(
+            Effect.andThen(Deferred.await(releaseForeground)),
+          ),
+        )
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(firstStarted);
+
+      const second = yield* coordinator
+        .withForegroundStartup(
+          "kilo",
+          Deferred.succeed(secondStarted, undefined).pipe(
+            Effect.andThen(Deferred.await(releaseForeground)),
+          ),
+        )
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(secondStarted);
+
+      const probed = yield* coordinator.runBackgroundProbe("kilo", Effect.succeed("unexpected"));
+      expect(Option.isNone(probed)).toBe(true);
+
+      yield* Deferred.succeed(releaseForeground, undefined);
+      yield* Fiber.join(first);
+      yield* Fiber.join(second);
+    }).pipe(Effect.provide(AcpRegistryRuntimeCoordinator.layer)),
+  );
+
   it.effect("interrupts an active background probe when foreground startup begins", () =>
     Effect.gen(function* () {
       const coordinator = yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;

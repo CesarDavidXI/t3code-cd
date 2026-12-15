@@ -22,12 +22,61 @@ import { ProviderInstanceRegistryMutator } from "./ProviderInstanceRegistryMutat
 
 const projectId = ProjectId.make("project-a");
 const instanceId = ProviderInstanceId.make("codex_work");
+const openCodeInstanceId = ProviderInstanceId.make("opencode");
 
 function settingsWith(overrides: Partial<ServerSettings>): ServerSettings {
   return { ...DEFAULT_SERVER_SETTINGS, ...overrides };
 }
 
 describe("deriveProviderInstanceConfigMap", () => {
+  it("isolates OpenCode configuration to Work while preserving explicit overrides", () => {
+    const settings = settingsWith({});
+    const workOptions = {
+      configDir: "C:\\t3-work\\userdata\\providers\\opencode",
+      hostEnvironment: { T3CODE_PROFILE: "work" },
+    };
+
+    expect(
+      deriveProviderInstanceConfigMap(settings, workOptions)[openCodeInstanceId]?.environment,
+    ).toEqual([
+      {
+        name: "OPENCODE_CONFIG_DIR",
+        value: "C:\\t3-work\\userdata\\providers\\opencode",
+        sensitive: false,
+      },
+    ]);
+
+    const instanceOverride = "C:\\custom\\opencode-config";
+    const withInstanceOverride = settingsWith({
+      providerInstances: {
+        [openCodeInstanceId]: {
+          driver: ProviderDriverKind.make("opencode"),
+          environment: [{ name: "OPENCODE_CONFIG_DIR", value: instanceOverride, sensitive: false }],
+        },
+      },
+    });
+    expect(
+      deriveProviderInstanceConfigMap(withInstanceOverride, workOptions)[openCodeInstanceId]
+        ?.environment,
+    ).toEqual([{ name: "OPENCODE_CONFIG_DIR", value: instanceOverride, sensitive: false }]);
+
+    expect(
+      deriveProviderInstanceConfigMap(settings, {
+        ...workOptions,
+        hostEnvironment: {
+          T3CODE_PROFILE: "work",
+          OPENCODE_CONFIG_DIR: "C:\\host\\opencode-config",
+        },
+      })[openCodeInstanceId]?.environment,
+    ).toBeUndefined();
+    expect(
+      deriveProviderInstanceConfigMap(settings, {
+        ...workOptions,
+        hostEnvironment: { T3CODE_PROFILE: "personal" },
+      })[openCodeInstanceId]?.environment,
+    ).toBeUndefined();
+  });
+
   it("turns a machine-disabled instance on when a project enables it", () => {
     const settings = settingsWith({
       providerInstances: {

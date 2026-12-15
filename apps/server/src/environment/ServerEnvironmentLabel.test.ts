@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as ConfigProvider from "effect/ConfigProvider";
 import { ChildProcessSpawner } from "effect/process";
 
 import * as ProcessRunner from "../processRunner.ts";
@@ -37,6 +38,7 @@ it.effect("falls back to the hostname when hostnamectl never answers", () =>
     const label = yield* resolveServerEnvironmentLabel({ cwdBaseName: "project" }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provideService(HostProcess.Hostname, "devbox"),
+      Effect.provideService(HostProcess.Environment, {}),
       Effect.provide(
         Layer.mergeAll(
           FileSystem.layerNoop({ exists: () => Effect.succeed(false) }),
@@ -52,11 +54,63 @@ it.effect("falls back to the hostname when hostnamectl never answers", () =>
   }),
 );
 
+it.effect("adds a Work suffix to fallback labels but not to a custom label", () =>
+  Effect.gen(function* () {
+    const fallback = yield* resolveServerEnvironmentLabel({ cwdBaseName: "project" }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Hostname, "devbox"),
+      Effect.provideService(HostProcess.Environment, { T3CODE_PROFILE: "work" }),
+      Effect.provideService(ProcessRunner.ProcessRunner, exitsWithFailure),
+      Effect.provide(
+        FileSystem.layerNoop({
+          exists: () => Effect.succeed(false),
+          readFileString: () => Effect.succeed(""),
+        }),
+      ),
+    );
+    assert.equal(fallback, "devbox (Work)");
+
+    const custom = yield* resolveServerEnvironmentLabel({ cwdBaseName: "project" }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Hostname, "devbox"),
+      Effect.provideService(HostProcess.Environment, { T3CODE_PROFILE: "work" }),
+      Effect.provideService(ProcessRunner.ProcessRunner, exitsWithFailure),
+      Effect.provide(
+        Layer.mergeAll(
+          FileSystem.layerNoop({
+            exists: () => Effect.succeed(false),
+            readFileString: () => Effect.succeed(""),
+          }),
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { T3CODE_ENVIRONMENT_LABEL: "Work alias" } }),
+          ),
+        ),
+      ),
+    );
+    assert.equal(custom, "Work alias");
+  }),
+);
+
+const exitsWithFailure = ProcessRunner.ProcessRunner.of({
+  run: () =>
+    Effect.succeed({
+      stdout: "",
+      stderr: "",
+      code: ChildProcessSpawner.ExitCode(1),
+      timedOut: false,
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      stdoutInvalidUtf8: false,
+      stderrInvalidUtf8: false,
+    }),
+});
+
 it.effect("decodes systemd escapes in a double-quoted PRETTY_HOSTNAME", () =>
   Effect.gen(function* () {
     const label = yield* resolveServerEnvironmentLabel({ cwdBaseName: "project" }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provideService(HostProcess.Hostname, "devbox"),
+      Effect.provideService(HostProcess.Environment, {}),
       Effect.provide(
         Layer.mergeAll(
           FileSystem.layerNoop({

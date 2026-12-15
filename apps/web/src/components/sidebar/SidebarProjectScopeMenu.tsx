@@ -3,6 +3,7 @@ import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-groupi
 import type {
   EnvironmentId,
   EnvironmentMachineKind,
+  ExecutionEnvironmentDescriptor,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
@@ -71,6 +72,10 @@ export interface SidebarProjectScopeMenuProps {
   readonly showProjectEnvironments: boolean;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
+  readonly profileByEnvironmentId: ReadonlyMap<
+    EnvironmentId,
+    ExecutionEnvironmentDescriptor["profile"]
+  >;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
   readonly onToggleProjectScopeKey: (key: string) => void;
@@ -89,6 +94,7 @@ export function SidebarProjectScopeMenu({
   showProjectEnvironments,
   primaryEnvironmentId,
   environmentMachineById,
+  profileByEnvironmentId,
   keybindings,
   onSetProjectScopeKeys,
   onToggleProjectScopeKey,
@@ -190,6 +196,7 @@ export function SidebarProjectScopeMenu({
     showProjectEnvironments,
     primaryEnvironmentId,
     environmentMachineById,
+    profileByEnvironmentId,
     pinShortcutLabel,
     scopeGroups,
   };
@@ -402,6 +409,7 @@ export function SidebarProjectScopeMenu({
                     group={project}
                     primaryEnvironmentId={primaryEnvironmentId}
                     machineByEnvironmentId={environmentMachineById}
+                    profileByEnvironmentId={profileByEnvironmentId}
                   />
                 ) : null}
                 {project ? (

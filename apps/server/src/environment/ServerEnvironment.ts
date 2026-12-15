@@ -5,6 +5,7 @@ import {
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isWorkProfileEnvironment } from "@t3tools/shared/otelEnvironment";
 import { MAX_SOCKET_ACK_WINDOW } from "@t3tools/shared/socketFrameParts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -219,8 +220,10 @@ export const make = Effect.gen(function* () {
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
   const windowsDrivePaths = yield* opensWindowsDrivePaths();
+  const workProfile = isWorkProfileEnvironment(yield* HostProcess.Environment);
   const baseDescriptor: Omit<ExecutionEnvironmentDescriptor, "label" | "platform"> = {
     environmentId,
+    profile: workProfile ? "work" : "personal",
     serverVersion: packageJson.version,
     orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
     ...(databaseMigration === undefined ? {} : { databaseMigration }),
@@ -327,7 +330,7 @@ export const make = Effect.gen(function* () {
       shellThreadFamilies: true,
       shellOlderSettled: true,
       htmlPreviewTheme: true,
-      agentFeedback: true,
+      agentFeedback: !workProfile,
       wsAckWindow: MAX_SOCKET_ACK_WINDOW,
     },
   };

@@ -10,8 +10,10 @@ import {
   type AcpRegistryProbeModel,
   type AcpRegistryUrlAuthAction,
   type ProviderInstanceId,
+  type ServerProviderAuth,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
+  type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { AcpRegistrySettings } from "../settings.ts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -42,6 +44,8 @@ import {
 } from "@t3tools/provider-acp/server/sessionConfig";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { copilotLauncherArgs, isCopilotAcpAgent, isLegacyCopilotLogin } from "./copilotAcp.ts";
+import { probeCopilotAcpAuth } from "./copilotAuth.ts";
 
 const MAX_AUTH_METHODS = 32;
 const MAX_MODELS = 256;
@@ -144,6 +148,7 @@ function normalizeModels(
 }
 
 export interface AcpRegistryAuthSpawnContext {
+  readonly copilot?: boolean;
   readonly command: string;
   readonly args: ReadonlyArray<string>;
 }
@@ -174,7 +179,8 @@ export function normalizeAcpRegistryAuthMethods(
   for (const method of methods ?? []) {
     const id = boundedOpaqueValue(method.id, MAX_ID_LENGTH);
     if (id === undefined) continue;
-    const type = method.type ?? "agent";
+    const copilotLogin = spawn?.copilot === true && isLegacyCopilotLogin(method);
+    const type = copilotLogin ? "terminal" : (method.type ?? "agent");
     const envVarNames =
       type === "env_var" && "vars" in method
         ? method.vars
@@ -185,9 +191,16 @@ export function normalizeAcpRegistryAuthMethods(
             .slice(0, 16)
         : [];
     const command =
-      spawn !== undefined && "type" in method && method.type === "terminal"
-        ? terminalAuthCommand(method, spawn)
-        : undefined;
+      spawn === undefined
+        ? undefined
+        : copilotLogin
+          ? terminalAuthCommand(
+              { ...method, type: "terminal", args: ["login"] },
+              { ...spawn, args: copilotLauncherArgs(spawn.args) },
+            )
+          : method.type === "terminal"
+            ? terminalAuthCommand(method, spawn)
+            : undefined;
     const link =
       type === "env_var" && "link" in method && method.link
         ? normalizeAcpRegistryWebUrl(method.link)
@@ -421,6 +434,8 @@ type AcpRegistryManagementInput = AcpRegistryConfigurationProbeInput;
 export interface AcpRegistryConfigurationProbeResult {
   readonly supportsAudioInput?: boolean;
   readonly probe: AcpRegistryProbeResult;
+  readonly auth?: ServerProviderAuth;
+  readonly usageLimits?: ServerProviderUsageLimits;
   readonly slashCommands: ReadonlyArray<ServerProviderSlashCommand>;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
   readonly modelsFromModelSelect?: boolean;
@@ -536,6 +551,7 @@ export const probeAcpRegistryConfiguration = Effect.fn("AcpRegistryProbe.probeCo
     const resolved = yield* catalog
       .resolve(input.settings, input.cwd, input.environment)
       .pipe(Effect.mapError(AcpRegistrySupport.toAcpRegistryOperationError));
+    const copilot = isCopilotAcpAgent(input.settings);
 
     const openSession = Effect.gen(function* () {
       const spawn = yield* isolateDeepSeekProbeHistory(
@@ -572,6 +588,7 @@ export const probeAcpRegistryConfiguration = Effect.fn("AcpRegistryProbe.probeCo
             Ref.set(
               authMethodsRef,
               normalizeAcpRegistryAuthMethods(initializeResult.authMethods, {
+                copilot,
                 command: resolved.spawn.command,
                 args: resolved.spawn.args,
               }),
@@ -708,13 +725,18 @@ export const probeAcpRegistryConfiguration = Effect.fn("AcpRegistryProbe.probeCo
       }),
     );
     return yield* Effect.gen(function* () {
-      const session = yield* openSession;
+      const [session, account] = yield* Effect.all(
+        [openSession, copilot ? probeCopilotAcpAuth(resolved.spawn, input.cwd) : Effect.undefined],
+        { concurrency: "unbounded" },
+      );
       const result: AcpRegistryConfigurationProbeResult = {
+        ...account,
         probe: acpRegistryProbeResult(
           input.instanceId,
           session.started,
           session.resolved.agent?.icon ?? null,
           {
+            copilot,
             command: session.resolved.spawn.command,
             args: session.resolved.spawn.args,
           },

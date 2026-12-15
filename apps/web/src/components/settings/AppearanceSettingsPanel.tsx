@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
@@ -20,6 +20,8 @@ import {
   type SidebarStageBackdropVariant,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
+import { APP_PROFILE } from "../../branding";
+import { canSwitchDesktopProfile, switchDesktopProfile } from "../../desktopProfile";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
@@ -109,6 +111,21 @@ export function AppearanceSettingsPanel() {
   const m = useMessages();
   const customThemes = useCustomThemes();
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
+  const canToggleIsland =
+    typeof window !== "undefined" && Boolean(window.desktopBridge?.getIslandEnabled);
+  const [islandEnabled, setIslandEnabled] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the desktop-owned Dynamic Island toggle state from Electron IPC on mount.
+  useEffect(() => {
+    const getIslandEnabled = window.desktopBridge?.getIslandEnabled;
+    if (!getIslandEnabled) return;
+    let cancelled = false;
+    void getIslandEnabled().then((enabled) => {
+      if (!cancelled) setIslandEnabled(enabled);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const environmentStageLabel = useEnvironmentStageLabel();
@@ -344,6 +361,50 @@ export function AppearanceSettingsPanel() {
         />
         <ThreadDetailsItemsRow />
         <SidebarRowLayoutRow />
+        {canSwitchDesktopProfile() ? (
+          <SettingsRow
+            title={gt`Profile`}
+            description={gt`Open or focus the selected profile in its own window.`}
+            control={
+              <div className="w-full sm:w-40">
+                <Select
+                  value={APP_PROFILE ?? "personal"}
+                  onValueChange={(value) => {
+                    if (value === "personal" || value === "work") void switchDesktopProfile(value);
+                  }}
+                >
+                  <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Profile`}>
+                    <SelectValue>
+                      {(APP_PROFILE ?? "personal") === "work" ? gt`Work` : gt`Personal`}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup align="end" alignItemWithTrigger={false}>
+                    <SelectItem value="personal">{gt`Personal`}</SelectItem>
+                    <SelectItem value="work">{gt`Work`}</SelectItem>
+                  </SelectPopup>
+                </Select>
+              </div>
+            }
+          />
+        ) : null}
+        {canToggleIsland ? (
+          <SettingsRow
+            title={gt`Dynamic Island`}
+            description={gt`Show a compact floating status bar at the top of the screen for profiles, running agents, and quotas.`}
+            control={
+              <Switch
+                aria-label={gt`Dynamic Island`}
+                checked={islandEnabled}
+                onCheckedChange={(checked) => {
+                  setIslandEnabled(checked);
+                  void window.desktopBridge?.setIslandEnabled?.(checked).then((next) => {
+                    setIslandEnabled(next);
+                  });
+                }}
+              />
+            }
+          />
+        ) : null}
         <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt`Show reasoning effort in the composer as its name, such as High, or as bars.`}

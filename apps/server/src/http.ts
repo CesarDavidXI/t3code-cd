@@ -59,6 +59,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { OtlpTracer, OtlpSerialization } from "effect/observability";
 
 import * as ServerConfig from "./config.ts";
+import * as FailoverHttp from "./failover/FailoverHttp.ts";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
@@ -658,6 +659,8 @@ export const layerServerEnvironmentHttpApi = HttpApiBuilder.group(
     );
   }),
 );
+
+export const layerFailoverRoutes = FailoverHttp.layer;
 
 // Answers only for a launch that was handed a readiness secret, so the desktop app can tell the
 // backend it started from any other listener at the same address.

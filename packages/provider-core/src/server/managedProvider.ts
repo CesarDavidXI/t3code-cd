@@ -176,12 +176,23 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   const publishEnrichedSnapshot = Effect.fn("publishEnrichedSnapshot")(function* (
     generation: number,
     nextSnapshot: ServerProvider,
+    previousUsage: { current: ServerProvider["usageLimits"] },
   ) {
     const snapshotToPublish = yield* Ref.modify(snapshotStateRef, (state) => {
       if (state.enrichmentGeneration !== generation) {
         return [null, state] as const;
       }
       // Enrichment must not revert usage updates newer than its input snapshot.
+      const usageLimits =
+        state.snapshot.usageLimits === previousUsage.current
+          ? resolveUsageLimitsAfterProbe({
+              published: state.snapshot.usageLimits,
+              probed: nextSnapshot.usageLimits ?? state.snapshot.usageLimits,
+            })
+          : state.snapshot.usageLimits;
+      if (state.snapshot.usageLimits === previousUsage.current) {
+        previousUsage.current = usageLimits;
+      }
       const merged = withUsageLimits(
         state.usageAuthLabel === undefined
           ? nextSnapshot
@@ -189,7 +200,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
               ...nextSnapshot,
               auth: { ...nextSnapshot.auth, label: state.usageAuthLabel ?? undefined },
             },
-        state.snapshot.usageLimits,
+        usageLimits,
       );
       if (state.published && Equal.equals(state.snapshot, merged)) {
         return [null, state] as const;
@@ -239,13 +250,15 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
           Effect.ensuring(Deferred.succeed(barrier.done, undefined)),
           Effect.asVoid,
         );
+        const previousUsage = { current: snapshot.usageLimits };
 
         const fiber = yield* Effect.interruptible(
           input.enrichSnapshot({
             settings,
             snapshot,
             getSnapshot: Ref.get(snapshotStateRef).pipe(Effect.map((state) => state.snapshot)),
-            publishSnapshot: (nextSnapshot) => publishEnrichedSnapshot(generation, nextSnapshot),
+            publishSnapshot: (nextSnapshot) =>
+              publishEnrichedSnapshot(generation, nextSnapshot, previousUsage),
             signalEnriched,
           }),
         ).pipe(

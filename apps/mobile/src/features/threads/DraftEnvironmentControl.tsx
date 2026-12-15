@@ -5,6 +5,7 @@ import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connect
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { WorkProfileBadge } from "../../components/ui/WorkProfileBadge";
 
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 
@@ -12,6 +13,7 @@ export function DraftEnvironmentControl(props: {
   readonly label: string;
   readonly connectionState: EnvironmentConnectionPhase;
   readonly machineKind: EnvironmentMachineKind;
+  readonly isWorkProfile?: boolean;
   readonly disabled: boolean;
   readonly onChooseEnvironment: () => void;
 }) {
@@ -21,9 +23,13 @@ export function DraftEnvironmentControl(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        disconnected
-          ? gt`Choose environment, ${{ label: props.label }}, Offline`
-          : gt`Choose environment, ${{ label: props.label }}, Connected`
+        props.isWorkProfile
+          ? disconnected
+            ? gt`Choose Work environment, ${{ label: props.label }}, Offline`
+            : gt`Choose Work environment, ${{ label: props.label }}, Connected`
+          : disconnected
+            ? gt`Choose environment, ${{ label: props.label }}, Offline`
+            : gt`Choose environment, ${{ label: props.label }}, Connected`
       }
       disabled={props.disabled}
       onPress={props.onChooseEnvironment}
@@ -39,6 +45,7 @@ export function DraftEnvironmentControl(props: {
           on <Var>{props.label}</Var>
         </T>
       </Text>
+      {props.isWorkProfile ? <WorkProfileBadge /> : null}
       <SymbolView name="chevron.right" size={11} tintColorClassName="accent-icon-muted" />
       {disconnected ? <ConnectionStatusDot state="error" pulse={false} size={6} /> : null}
     </Pressable>

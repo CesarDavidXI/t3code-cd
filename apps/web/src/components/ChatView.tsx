@@ -715,6 +715,10 @@ export default function ChatView(props: ChatViewProps) {
     serverProjection,
     activeProviderThread,
   );
+  const latestTurnUsage = serverProjection?.providerTurns.findLast(
+    (turn) =>
+      turn.providerThreadId === activeProviderThread?.id && turn.turnTokenUsage !== undefined,
+  )?.turnTokenUsage;
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const loadOldestTimelineHistory = (signal: AbortSignal) => {
@@ -4710,6 +4714,7 @@ export default function ChatView(props: ChatViewProps) {
                     providers: providerStatuses,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                    latestTurnUsage: latestTurnUsage ?? null,
                   }}
                   taskList={detailsTaskList}
                 />

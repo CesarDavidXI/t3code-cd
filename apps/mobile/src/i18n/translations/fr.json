@@ -4765,6 +4765,7 @@
   "1436d705d1050f37": "a modifié l’état",
   "1076a1951e6b3b7a": "L’écriture dans ce gestionnaire de tickets nécessite l’autorisation d’écriture sur la gestion de versions.",
   "926484cbb3c88023": "Ce ticket est hors du périmètre de chaque projet ; il est donc en lecture seule ici.",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "On ne sait pas encore si elle est associée",
   "e4a5c813644623b8": "Déjà associée",
   "925784e5630d12ab": "Cette app n’y est pas connectée",
@@ -4841,6 +4842,7 @@
   "c3ebf54d06929c29": [["label"], " désactivé"],
   "b1b6544a2908aef6": "Tickets",
   "883cb1fd1467ce6f": "Utilisation",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     ["names"],
     " nécessite ",
@@ -8118,7 +8120,13 @@
   "82aeb2358dc16045": ["En attente de ", ["groups"]],
   "1bd9dfcadea4c554": ["Exécution de ", ["groups"]],
   "5caab9cd43475707": ["En attente de toi · ", ["kind"]],
-  "ece450a743ee54dc": ["En attente de toi · ", { "i": 1, "v": "v" }],
+  "ece450a743ee54dc": [
+    "En attente de toi · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3e1325a7c4923f84": "Attend ton action",
   "94d9357656f20c22": ["En attente de toi · ", ["tasks"]],
   "d0a56145cb89b208": "En attente d’un sous-agent",
@@ -11137,6 +11145,7 @@
   "a1a79b14515e8dba": "Impossible de charger cette vidéo. Vérifiez la connexion et réessayez.",
   "df9802dc2391f80d": "Impossible d’ouvrir la vidéo",
   "1f38fd1449f594cc": "Cette vidéo n’a pas pu être chargée ou lue. Vérifiez la connexion, ou appuyez longuement sur la vidéo pour enregistrer ou partager l’original.",
+  "2713e2918ae87fcc": "Work",
   "25d449961765212f": "Impossible de lire les autorisations de notification.",
   "e2609c7786505d7f": "Impossible de demander les autorisations de notification.",
   "6a23e2b2e563f467": "Alertes des agents",
@@ -12454,6 +12463,8 @@
   "66f7a4348b77956c": "Durée",
   "409315b93a11c682": "Unité de durée",
   "5b5b588ee3da3387": "Annuler le report personnalisé",
+  "35ab39d78655da89": ["Choose Work environment, ", ["label"], ", Offline"],
+  "68c34e9d477ec4ae": ["Choose Work environment, ", ["label"], ", Connected"],
   "0ced932c4cb4e668": ["Choisir l’environnement, ", ["label"], ", hors ligne"],
   "bfb9a8421ee70d25": ["Choisir l’environnement, ", ["label"], ", connecté"],
   "df5fdc7a4d8c2be3": [
@@ -12628,6 +12639,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Changement de branche...",
+  "b5b60de7c08572b7": [["environment"], " (Work)"],
   "2bc2042ad0d9099f": "Fil joint indisponible",
   "e0739762afd0b0ff": [
     "« ",
@@ -13011,6 +13023,8 @@
   "3156e97be5954f86": "Worktree actuel",
   "f7f2709e6c390635": "Impossible de changer de machine",
   "432b9348e3be0d06": "Le serveur n’a pas pu préparer le tri.",
+  "a1c9b30ef35ab56e": [["environment"], ", Work profile, ", ["status"]],
+  "3fc501e3fd773481": [["environment"], ", ", ["status"]],
   "d709f5b9ca38b7d9": "Envoi…",
   "55122b5dbc32e6d1": "La découverte des fournisseurs a échoué.",
   "346e42415ac6d374": "Sortie antérieure non affichée",
@@ -13671,7 +13685,14 @@
   "9f93cd2411723c4a": "Appuyez longuement sur un fil. Choisissez « Plus » → « Ajouter au groupe » ou, s’il est déjà groupé, « Plus » → « Groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
   "3842b7c563d94e76": "Appuyez longuement sur un fil. Dans « Plus » puis « Organiser » si présent, choisissez « Ajouter au groupe » ou « Déplacer vers le groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
   "47cd1f3aafc890ef": [
-    ["count", "plural", { "one": [["shown"], " fil"], "other": [["shown"], " fils"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " fil"],
+        "other": [["shown"], " fils"]
+      }
+    ]
   ],
   "5ca008b1629ffacb": ["Pull requests : ", ["count"]],
   "3e9a8eef15d24479": "Affiche les fils du groupe.",

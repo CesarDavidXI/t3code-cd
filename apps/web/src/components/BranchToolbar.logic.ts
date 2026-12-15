@@ -1,6 +1,7 @@
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ExecutionEnvironmentDescriptor,
   type VcsRef,
   type ProjectId,
   type WorktreeSubmodules,
@@ -29,6 +30,7 @@ export interface EnvironmentOption {
   isPrimary: boolean;
   pinned?: boolean;
   machine: EnvironmentMachineKind;
+  profile?: ExecutionEnvironmentDescriptor["profile"];
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */

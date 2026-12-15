@@ -247,6 +247,7 @@
   "1436d705d1050f37": "状態を変更しました",
   "1076a1951e6b3b7a": "このトラッカーに書き込むには、ソース管理の書き込みスコープが必要です。",
   "926484cbb3c88023": "この Issue はどのプロジェクトのスコープにも含まれないため、ここでは読み取り専用です。",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "リンク済みかどうかはまだ不明です",
   "e4a5c813644623b8": "リンク済み",
   "925784e5630d12ab": "このアプリはこのマシンに接続していません",
@@ -323,6 +324,7 @@
   "b6bcd5a674924f68": "プルリクエスト",
   "b1b6544a2908aef6": "課題",
   "883cb1fd1467ce6f": "使用量",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     ["names"],
     " を使うには ",
@@ -6336,6 +6338,9 @@
   "5fc39e81d8249875": "環境",
   "a20baba0c6f9c47f": "環境を接続",
   "5480cdeb9795f7a1": "プロジェクトを追加できる接続済みの環境がありません",
+  "7ed02d057733f872": "Switch to Work profile",
+  "ec1e49854c0fa1a7": "Switch to Personal profile",
+  "676207a52ccd087d": "Toggle Dynamic Island",
   "abd95723403df0ca": [["project"], " で新しいスレッド"],
   "7ad1ff3a368cfe88": "新しいスレッドの作成先...",
   "571ffaa4bc0b1432": "プロジェクトなしで新しいスレッド",
@@ -7090,7 +7095,9 @@
   "6958c12e7c5bf16f": "再試行",
   "2722434ea4c58f16": "クローンを再試行できませんでした",
   "006696ad3b4cd3fd": "プロジェクトを削除",
+  "46622b99664fb0fe": ["Also on ", ["labels"], ", including Work"],
   "f09f5d0ff34c855e": [["labels"], " にもあります"],
+  "61d88c2650590ba5": ["On ", ["labels"], ", including Work"],
   "b288326dbc315f0e": [["labels"], " 上"],
   "e201f553d62bbf4f": [["name"], " のピン留めを解除"],
   "6f912b1f808787d4": [["name"], " をピン留め"],
@@ -8207,6 +8214,7 @@
   ],
   "536d19946cd9f550": "現在のタイトルはすでにこれらのスレッドに合っています。",
   "086b6cef06dbbd41": "それらのタイトルはすでに各スレッドに合っています。",
+  "2713e2918ae87fcc": "Work",
   "5bbacca51fb6de81": ["SSH 環境を準備できませんでした: ", ["message"]],
   "7961921fa0027283": "SSH 環境がペアリング用の資格情報を発行しませんでした。",
   "5f186df546f1f73c": [
@@ -10822,6 +10830,22 @@
   "65f3b974446a77d7": "リンクをコピー",
   "46f3ce2313cc1fbf": "スレッドにリンク",
   "3891abbe6d922b98": "スレッドからリンクを解除",
+  "6c5d5a841c35880c": "The standby environment is unreachable. Reconnect it and try again.",
+  "81d8e6fe752b6dd5": [
+    ["details"],
+    " Check the failover state and environment connection, then try again."
+  ],
+  "c721f6302efc0cf6": "Could not enroll thread for failover",
+  "9a7fd4f66199f7a8": "Could not disable auto-hotswap",
+  "1c64a0d739781d79": "Could not mark source fenced",
+  "099ba05adf526e74": "Could not promote standby",
+  "8fa8ca499fd01437": "Could not hand back thread",
+  "0632897fddd4cf64": "Thread failover",
+  "2fb40f7354a5b6ba": "Failover",
+  "b6f8eba998197111": ["Standby: ", ["environment"]],
+  "aa960d91f7887dcc": ["Failover status: ", ["status"]],
+  "328e9f52fd7c31dd": "Loading failover status…",
+  "3385957f317622d0": "Failover status could not be loaded",
   "7e82ef7092c343b4": "(ゲスト)",
   "c1a07f59c7c5db2e": "保存する前に、失敗したアップロードを再試行または削除してください。",
   "bd992b8d589981a8": "要承認",
@@ -13024,9 +13048,15 @@
   "3e42814d5a07cf27": "リンク",
   "2fa87a620c5db1e0": "プルリクエストをリンク",
   "d623762e04508b76": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " が ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " へのマージを希望しています"
   ],
   "0c29d9cc83d6b7a4": "メンテナーのアクセス設定を保存できませんでした",
@@ -14480,7 +14510,14 @@
   "90084d8fffa782d8": "あなたがリンク",
   "d7ed527e069220cf": "このスレッドから作成",
   "8f6d43742110dd63": "エージェントがリンク",
-  "a3d03da7c8b9912e": [{ "i": 1, "v": "v" }, " ", "にリンク"],
+  "a3d03da7c8b9912e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "にリンク"
+  ],
   "3b86a20ad2f01d95": "スタックで検出",
   "edd5611a96a67013": "除外済み",
   "3d6039f3e56f6448": "ホストの状態を待っています",
@@ -14512,8 +14549,24 @@
   "4b45e056cfaefaf6": "スレッドから除外",
   "5f029a6440de2840": "リンクされた項目を利用できません",
   "f4c3f09d10b451b3": "スレッドの環境を利用できません。",
-  "d2645d42c8609ac7": [["count", "plural", { "other": [["count"], " 件リンク済み"] }]],
-  "5b244ccb8a5d771e": [["count", "plural", { "other": [["count"], " 件オープン"] }]],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件リンク済み"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件オープン"]
+      }
+    ]
+  ],
   "106c1bf3308a8c33": "監視中: チェックの完了、コメントの追加、ブランチの競合が発生するとエージェントが起動します",
   "15a560968264b0ed": "開く",
   "a4e0e1e0bad3dcd8": "リンクされたプルリクエストはありません",
@@ -15017,6 +15070,10 @@
   "1c8dbd99150e8f2e": "HTML プレビューの幅をデフォルトにリセット",
   "42f01328ce4aba60": "HTML プレビューの幅",
   "c940675f5257fa3a": "チャットに合わせる (デフォルト)",
+  "063404cd5a667474": "Profile",
+  "9d3a76c3bb6ca8f8": "Open or focus the selected profile in its own window.",
+  "b673518410a77ba3": "Dynamic Island",
+  "289550af3ae367fd": "Show a compact floating status bar at the top of the screen for profiles, running agents, and quotas.",
   "00364d9cedf7c909": "入力欄での推論レベルの表示を、名前 (High など) またはバーから選択します。",
   "8945d4f46f6f548f": "推論レベルの表示をデフォルトにリセット",
   "ed11c79aa6b8865d": "推論レベルの表示",
@@ -15163,7 +15220,15 @@
   "e05df18a60c4310e": "共有ポリシー",
   "1a242d5421628927": "購読した間隔が経過した後に、バックグラウンド作業を実行してよいかを制御します。",
   "77fdf9a4e5c0285d": "リモートブランチの状態をバックグラウンドで更新します。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "プロバイダーの状態確認の間隔",
   "bae66b38e31db722": "プロバイダーの利用可否、バージョン、認証状態を更新します。モデルカタログの更新はプロバイダーの更新確認に従います。",
   "4105164e21ea3baf": "ホストの電源モニター",
@@ -16166,6 +16231,12 @@
       }
     ]
   ],
+  "fbc5e532047dfd28": "Work profile",
+  "a6454c03ffe26c2d": [
+    ["label"],
+    ", Work profile, on your T3 Connect account, not added to this app. ",
+    ["status"]
+  ],
   "63227b6956602b1e": [
     ["label"],
     "、T3 Connect アカウントにあり、このアプリには未追加。",
@@ -16722,6 +16793,7 @@
   "03ce9bea5f88ddbd": "このアプリでは、これがあなたのマシンかどうかを確認できません。貼り付けたペアリングコードはそのアドレスに送信されます。",
   "30b696434167411f": "リンク済み",
   "80bbda74ee500b82": "マシン",
+  "2a73830ff9a075b3": "Different profile",
   "613383a88d730855": "複数の環境をリンク",
   "5b94e4df777b5267": [["source"], " から複数のマシンをリンク"],
   "7a06c344a44a1337": "選択を解除",
@@ -16832,6 +16904,7 @@
   "135dc50eb50cd920": "リンクを削除できませんでした",
   "130e51beb6cf5aad": "環境をリンク",
   "122c3e355699e69d": "これで、ここのエージェントがそこでスレッドを起動し、メッセージを送り、完了を待てるようになります。リンクはその環境の「共有とアクセス」の「承認済みクライアント」に表示され、そこで取り消せます。",
+  "9c1fbea76e3b18f6": "Environments with different profiles cannot be linked.",
   "dc9a0b68d101e904": "すでにリンクされています。再度リンクすると、選択したアクセス権で更新されます。",
   "9920fdb274a59504": "優先",
   "ca272a649715dd4d": "通常",
@@ -17231,6 +17304,7 @@
       "i": 1
     }
   ],
+  "76d4b51d0433f30e": "Change the provider’s environment token to use a different account.",
   "f507d41f66760d83": "プロバイダーのデフォルト",
   "366e370da9d8b04c": "ブラウザーを開く",
   "50c877d9fa8db3ec": "サインインリンクをコピー",
@@ -17291,6 +17365,24 @@
   "edf15df3ca3a5494": ["インスタンス ", ["instanceId"], " を削除"],
   "6b841ed86e53896b": "ドライバー",
   "2ae162803828606a": "ステータス",
+  "203f737bfbb56191": ["Generation ", ["generation"]],
+  "efe1b528b52988b6": ["Last snapshot hash: ", ["hash"]],
+  "1c3a8787ddf5c816": ["Lease expires: ", ["timestamp"]],
+  "9aa7b3095a7e475e": "Only mark the source fenced after it has been stopped.",
+  "e17fdb94031c3a94": "Mark source fenced",
+  "76aba13282b8e9b9": "Promote standby",
+  "ed4788b17be8a963": "Hand back to source",
+  "30cb8b72260746a0": "Disable auto-hotswap",
+  "cd94e0dce6c24806": "No connected same-profile linked environments with projects are available.",
+  "b64580353440b7ce": "Standby environment",
+  "5f373b95acbc4eff": "Choose an environment",
+  "9c6c0983ae8aee1d": "Standby project",
+  "a59097f5dc3a5b35": "Enroll thread",
+  "6cdde9b0c50dcab0": "Off",
+  "f85d87ef9268d0f5": "Active on source",
+  "b8e4fbaa37a9a5cc": "Source fenced",
+  "9fdeef9f7e093caf": "Promoted on standby",
+  "99c137ad0761c5e8": "Handback pending",
   "c2beebce85252a36": "表示名",
   "502e1de56ce98af5": "インスタンスのラベル",
   "9cd256a649ccf009": "使用状況へのアクセス",
@@ -18004,6 +18096,10 @@
   "96f46fc6fb6f61f4": [["label"], " を編集"],
   "a6163bffd6001d73": "1Password プロバイダーを追加",
   "bb3d45845cb2f870": "個人",
+  "b4b54a00a24bcd07": "Pending request",
+  "ef5edd2b47698b04": "Waiting for your answer",
+  "ffa8fb0b937b12d6": "Waiting for your approval",
+  "6d9cc5dc17ec1e4c": "Plan ready for review",
   "bfea440b9c1f4c9d": "変更を保存",
   "8fce5b783b71ed3f": [
     {
@@ -18812,6 +18908,7 @@
   "9d6000103f37b142": "ヘルパーを更新",
   "acd359d081f9b33f": "ヘルパーをインストール",
   "cb1660ea32c16e1b": "処理中…",
+  "efbe226af5aa86e0": "Done, click to jump",
   "ce52da61e7bb0e7f": "拡張機能を更新",
   "1a0d358aa1047145": "拡張機能をインストール",
   "0c1f60d765cfddd3": "拡張機能を有効にする",
@@ -20506,7 +20603,7 @@
   "5d79960ab601b701": "ショートカットを選択",
   "2fbd421139ce3c29": "戻る",
   "c4828c33d09ed09c": "進む",
-  "18600b36873c0a35": "T3 Code ホーム",
+  "9e9cf54808a7ff24": [["app"], " home"],
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -21149,6 +21246,11 @@
   "21fbd82ecb2862c7": "プラン",
   "542b6cc324265cb6": "経由",
   "b542cf2e60ab1a0a": "残り",
+  "8be8d0d702f8fa89": "Model used",
+  "a16b0087e7e340d6": "AI credits",
+  "3616ae925a3778fb": "(partial)",
+  "6640837f7c33647f": "Input tokens",
+  "e1cac7d66b715d7d": "Output tokens",
   "d842db45f35ec58e": "リセット",
   "e686e0ac1986b577": "均等なペース",
   "9915572f1f5d2fac": ["現時点で残り ", ["timeLeft"], "%"],
@@ -22022,6 +22124,7 @@
   "97f8c83ea826b655": "環境のピン留めを解除できませんでした",
   "fd9d8d170c75cbb5": "環境のピン留めに失敗しました。",
   "4836930a469c8a9c": "環境のピン留め解除に失敗しました。",
+  "53f9c8e2d790a3a5": "Work",
   "70cf445fcddd0a13": "ピン留めを解除",
   "a0264063c718257f": "ピン留め",
   "3f48a92617b7e6ce": "ピン留め済み",
@@ -22475,10 +22578,22 @@
   "99787fcc8906b220": "絵文字",
   "9f218771174cc38d": "モノグラム",
   "d181b3bad4079daa": [
-    ["count", "plural", { "other": [["count"], " 件の T3 フィードバックを作成しました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の T3 フィードバックを作成しました"]
+      }
+    ]
   ],
   "e7c9da1231bedb7a": [
-    ["count", "plural", { "other": [["count"], " 件の T3 フィードバックの作成を試みました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件の T3 フィードバックの作成を試みました"]
+      }
+    ]
   ],
   "99d5c1ebf7b55fa5": [
     [
@@ -22495,10 +22610,22 @@
     ]
   ],
   "7691b8f075264bbf": [
-    ["count", "plural", { "other": ["T3 ツールを ", ["count"], " 回検索しました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 ツールを ", ["count"], " 回検索しました"]
+      }
+    ]
   ],
   "8da6d26f2524bdc3": [
-    ["count", "plural", { "other": ["T3 ツールの検索を ", ["count"], " 回試みました"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["T3 ツールの検索を ", ["count"], " 回試みました"]
+      }
+    ]
   ],
   "0bbbf11cb77ddc50": [
     [

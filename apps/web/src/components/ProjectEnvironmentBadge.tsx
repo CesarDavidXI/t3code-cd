@@ -1,14 +1,23 @@
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  EnvironmentMachineKind,
+  ExecutionEnvironmentDescriptor,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { WorkProfileBadge } from "./WorkProfileBadge";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 export function ProjectEnvironmentBadge(props: {
   readonly group: Pick<SidebarProjectSnapshot, "memberProjects">;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
+  readonly profileByEnvironmentId: ReadonlyMap<
+    EnvironmentId,
+    ExecutionEnvironmentDescriptor["profile"]
+  >;
 }) {
   const gt = useGT();
   const remoteMembers = props.group.memberProjects
@@ -25,7 +34,16 @@ export function ProjectEnvironmentBadge(props: {
     .filter((label, index, all) => all.indexOf(label) === index)
     .join(", ");
   const alsoHere = remoteMembers.length < props.group.memberProjects.length;
-  const description = alsoHere ? gt`Also on ${{ labels }}` : gt`On ${{ labels }}`;
+  const hasWorkEnvironment = remoteMembers.some(
+    (member) => props.profileByEnvironmentId.get(member.environmentId) === "work",
+  );
+  const description = alsoHere
+    ? hasWorkEnvironment
+      ? gt`Also on ${{ labels }}, including Work`
+      : gt`Also on ${{ labels }}`
+    : hasWorkEnvironment
+      ? gt`On ${{ labels }}, including Work`
+      : gt`On ${{ labels }}`;
   return (
     <SharedTooltipTrigger
       render={
@@ -42,6 +60,7 @@ export function ProjectEnvironmentBadge(props: {
         kind={props.machineByEnvironmentId.get(first.environmentId) ?? "server"}
         className="size-3.5"
       />
+      {hasWorkEnvironment ? <WorkProfileBadge /> : null}
     </SharedTooltipTrigger>
   );
 }

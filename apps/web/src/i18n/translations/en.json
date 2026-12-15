@@ -235,6 +235,7 @@
   "1436d705d1050f37": "changed the state",
   "1076a1951e6b3b7a": "Writing to this tracker needs the source-control write scope.",
   "926484cbb3c88023": "This issue is outside every project's own scope, so it is read-only here.",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "Not known yet whether it is linked",
   "e4a5c813644623b8": "Already linked",
   "925784e5630d12ab": "This app is not connected to it",
@@ -303,6 +304,7 @@
   "b6bcd5a674924f68": "Pull requests",
   "b1b6544a2908aef6": "Issues",
   "883cb1fd1467ce6f": "Usage",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     "Using ",
     ["names"],
@@ -6555,6 +6557,9 @@
   "5fc39e81d8249875": "Environments",
   "a20baba0c6f9c47f": "Connect an environment",
   "5480cdeb9795f7a1": "No connected environment can add a project",
+  "7ed02d057733f872": "Switch to Work profile",
+  "ec1e49854c0fa1a7": "Switch to Personal profile",
+  "676207a52ccd087d": "Toggle Dynamic Island",
   "abd95723403df0ca": ["New thread in ", ["project"]],
   "7ad1ff3a368cfe88": "New thread in...",
   "571ffaa4bc0b1432": "New thread without a project",
@@ -7317,7 +7322,9 @@
   "6958c12e7c5bf16f": "Retry",
   "2722434ea4c58f16": "Failed to retry clone",
   "006696ad3b4cd3fd": "Remove project",
+  "46622b99664fb0fe": ["Also on ", ["labels"], ", including Work"],
   "f09f5d0ff34c855e": ["Also on ", ["labels"]],
+  "61d88c2650590ba5": ["On ", ["labels"], ", including Work"],
   "b288326dbc315f0e": ["On ", ["labels"]],
   "e201f553d62bbf4f": ["Unpin ", ["name"]],
   "6f912b1f808787d4": ["Pin ", ["name"]],
@@ -8245,7 +8252,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8254,7 +8265,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8535,6 +8550,7 @@
   ],
   "536d19946cd9f550": "The current titles already fit these threads.",
   "086b6cef06dbbd41": "Those titles already fit their threads.",
+  "2713e2918ae87fcc": "Work",
   "5bbacca51fb6de81": ["Could not prepare the SSH environment: ", ["message"]],
   "7961921fa0027283": "The SSH environment did not issue a pairing credential.",
   "5f186df546f1f73c": [
@@ -11173,6 +11189,22 @@
   "65f3b974446a77d7": "Copy Link",
   "46f3ce2313cc1fbf": "Link to thread",
   "3891abbe6d922b98": "Unlink from thread",
+  "6c5d5a841c35880c": "The standby environment is unreachable. Reconnect it and try again.",
+  "81d8e6fe752b6dd5": [
+    ["details"],
+    " Check the failover state and environment connection, then try again."
+  ],
+  "c721f6302efc0cf6": "Could not enroll thread for failover",
+  "9a7fd4f66199f7a8": "Could not disable auto-hotswap",
+  "1c64a0d739781d79": "Could not mark source fenced",
+  "099ba05adf526e74": "Could not promote standby",
+  "8fa8ca499fd01437": "Could not hand back thread",
+  "0632897fddd4cf64": "Thread failover",
+  "2fb40f7354a5b6ba": "Failover",
+  "b6f8eba998197111": ["Standby: ", ["environment"]],
+  "aa960d91f7887dcc": ["Failover status: ", ["status"]],
+  "328e9f52fd7c31dd": "Loading failover status…",
+  "3385957f317622d0": "Failover status could not be loaded",
   "7e82ef7092c343b4": "(guest)",
   "c1a07f59c7c5db2e": "Retry or remove failed uploads before saving.",
   "bd992b8d589981a8": "Supervised",
@@ -13381,7 +13413,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15054,7 +15096,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15086,10 +15135,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15628,6 +15691,10 @@
   "1c8dbd99150e8f2e": "Reset HTML preview width to default",
   "42f01328ce4aba60": "HTML preview width",
   "c940675f5257fa3a": "Match chat (default)",
+  "063404cd5a667474": "Profile",
+  "9d3a76c3bb6ca8f8": "Open or focus the selected profile in its own window.",
+  "b673518410a77ba3": "Dynamic Island",
+  "289550af3ae367fd": "Show a compact floating status bar at the top of the screen for profiles, running agents, and quotas.",
   "00364d9cedf7c909": "Show reasoning effort in the composer as its name, such as High, or as bars.",
   "8945d4f46f6f548f": "Reset effort display to default",
   "ed11c79aa6b8865d": "Effort display",
@@ -15776,7 +15843,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -16800,6 +16876,12 @@
       }
     ]
   ],
+  "fbc5e532047dfd28": "Work profile",
+  "a6454c03ffe26c2d": [
+    ["label"],
+    ", Work profile, on your T3 Connect account, not added to this app. ",
+    ["status"]
+  ],
   "63227b6956602b1e": [
     ["label"],
     ", on your T3 Connect account, not added to this app. ",
@@ -17360,6 +17442,7 @@
   "03ce9bea5f88ddbd": "This app cannot confirm it is one of your machines. The pairing code you paste is sent there.",
   "30b696434167411f": "Linked",
   "80bbda74ee500b82": "Machine",
+  "2a73830ff9a075b3": "Different profile",
   "613383a88d730855": "Link several environments",
   "5b94e4df777b5267": ["Link several machines from ", ["source"]],
   "7a06c344a44a1337": "Select none",
@@ -17472,6 +17555,7 @@
   "135dc50eb50cd920": "Could not forget the link",
   "130e51beb6cf5aad": "Link an environment",
   "122c3e355699e69d": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that environment's Sharing & access, where it can be revoked.",
+  "9c1fbea76e3b18f6": "Environments with different profiles cannot be linked.",
   "dc9a0b68d101e904": "Already linked. Linking again renews it with the access you pick.",
   "9920fdb274a59504": "Prefer",
   "ca272a649715dd4d": "Normal",
@@ -17869,6 +17953,7 @@
       "i": 1
     }
   ],
+  "76d4b51d0433f30e": "Change the provider’s environment token to use a different account.",
   "f507d41f66760d83": "Provider default",
   "366e370da9d8b04c": "Open browser",
   "50c877d9fa8db3ec": "Copy sign-in link",
@@ -17929,6 +18014,24 @@
   "edf15df3ca3a5494": ["Delete instance ", ["instanceId"]],
   "6b841ed86e53896b": "Driver",
   "2ae162803828606a": "Status",
+  "203f737bfbb56191": ["Generation ", ["generation"]],
+  "efe1b528b52988b6": ["Last snapshot hash: ", ["hash"]],
+  "1c3a8787ddf5c816": ["Lease expires: ", ["timestamp"]],
+  "9aa7b3095a7e475e": "Only mark the source fenced after it has been stopped.",
+  "e17fdb94031c3a94": "Mark source fenced",
+  "76aba13282b8e9b9": "Promote standby",
+  "ed4788b17be8a963": "Hand back to source",
+  "30cb8b72260746a0": "Disable auto-hotswap",
+  "cd94e0dce6c24806": "No connected same-profile linked environments with projects are available.",
+  "b64580353440b7ce": "Standby environment",
+  "5f373b95acbc4eff": "Choose an environment",
+  "9c6c0983ae8aee1d": "Standby project",
+  "a59097f5dc3a5b35": "Enroll thread",
+  "6cdde9b0c50dcab0": "Off",
+  "f85d87ef9268d0f5": "Active on source",
+  "b8e4fbaa37a9a5cc": "Source fenced",
+  "9fdeef9f7e093caf": "Promoted on standby",
+  "99c137ad0761c5e8": "Handback pending",
   "c2beebce85252a36": "Display name",
   "502e1de56ce98af5": "Instance label",
   "9cd256a649ccf009": "Usage access",
@@ -18660,6 +18763,10 @@
   "96f46fc6fb6f61f4": ["Edit ", ["label"]],
   "a6163bffd6001d73": "Add a 1Password provider",
   "bb3d45845cb2f870": "Personal",
+  "b4b54a00a24bcd07": "Pending request",
+  "ef5edd2b47698b04": "Waiting for your answer",
+  "ffa8fb0b937b12d6": "Waiting for your approval",
+  "6d9cc5dc17ec1e4c": "Plan ready for review",
   "bfea440b9c1f4c9d": "Save changes",
   "8fce5b783b71ed3f": [
     "Provider variables on ",
@@ -19471,6 +19578,7 @@
   "9d6000103f37b142": "Update helper",
   "acd359d081f9b33f": "Install helper",
   "cb1660ea32c16e1b": "Working…",
+  "efbe226af5aa86e0": "Done, click to jump",
   "ce52da61e7bb0e7f": "Update extension",
   "1a0d358aa1047145": "Install extension",
   "0c1f60d765cfddd3": "Enable extension",
@@ -21140,7 +21248,7 @@
   "5d79960ab601b701": "Choose shortcut",
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
-  "18600b36873c0a35": "T3 Code home",
+  "9e9cf54808a7ff24": [["app"], " home"],
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -21820,6 +21928,11 @@
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Via",
   "b542cf2e60ab1a0a": "Left",
+  "8be8d0d702f8fa89": "Model used",
+  "a16b0087e7e340d6": "AI credits",
+  "3616ae925a3778fb": "(partial)",
+  "6640837f7c33647f": "Input tokens",
+  "e1cac7d66b715d7d": "Output tokens",
   "d842db45f35ec58e": "Resets",
   "e686e0ac1986b577": "Even pace",
   "9915572f1f5d2fac": [["timeLeft"], "% left by now"],
@@ -22737,6 +22850,7 @@
   "97f8c83ea826b655": "Could not unpin environment",
   "fd9d8d170c75cbb5": "Failed to pin the environment.",
   "4836930a469c8a9c": "Failed to unpin the environment.",
+  "53f9c8e2d790a3a5": "Work",
   "70cf445fcddd0a13": "Unpin",
   "a0264063c718257f": "Pin",
   "3f48a92617b7e6ce": "Pinned",

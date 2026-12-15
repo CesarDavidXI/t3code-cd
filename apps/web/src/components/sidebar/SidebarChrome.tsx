@@ -2,6 +2,7 @@ import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } fr
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
+import { APP_BASE_NAME, APP_PROFILE } from "../../branding";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -40,6 +41,7 @@ import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
+import { SidebarProfileSwitcher } from "./SidebarProfileSwitcher";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -92,6 +94,13 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           <div className="ml-1 flex h-7 items-center">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">
               {pillLabel}
+            </Badge>
+          </div>
+        ) : null}
+        {APP_PROFILE === "work" ? (
+          <div className="ml-1 flex h-7 items-center">
+            <Badge data-app-profile="work" size="sm" variant="default">
+              <T>Work</T>
             </Badge>
           </div>
         ) : null}
@@ -175,7 +184,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   const gt = useGT();
   return (
     <Link
-      aria-label={gt`T3 Code home`}
+      aria-label={gt`${{ app: APP_BASE_NAME }} home`}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
@@ -188,17 +197,22 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+  const [wordmarkPrefix, ...wordmarkRest] = APP_BASE_NAME.split(" ");
+  const isWordmarkBrand = APP_BASE_NAME === "T3 Code" || APP_BASE_NAME === "C3 Code";
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
+      {isWordmarkBrand ? (
+        <T3Wordmark aria-label={wordmarkPrefix} className="h-[1cap] w-auto shrink-0" />
+      ) : (
+        <span className="shrink-0 font-bold">{wordmarkPrefix}</span>
+      )}
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
           onBackdrop ? "text-white/70" : "text-muted-foreground",
         )}
       >
-        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Code"}
+        {wordmarkRest.join(" ")}
       </span>
     </span>
   );
@@ -340,6 +354,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
     <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
+        <SidebarProfileSwitcher />
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>

@@ -1,6 +1,8 @@
 import {
   type AuthMcpClientAccess,
+  environmentProfilesMatch,
   type EnvironmentId,
+  type ExecutionEnvironmentDescriptor,
   type PeerLinkCreateInput,
   type PeerLinkFailureKind,
   type PeerLinkSummary,
@@ -20,6 +22,7 @@ const LINK_BATCH_CONCURRENCY = 4;
  * with its own session, and sends it only to addresses it already has for it.
  */
 export type LinkBatchBlock =
+  | "different_profile"
   | "links_unknown"
   | "linked"
   | "not_connected"
@@ -48,11 +51,13 @@ export const linkBatchCandidates = (
   machines: ReadonlyArray<LinkableMachine>,
   writable: ReadonlySet<EnvironmentId>,
   links: LinkListState,
+  sourceProfile: ExecutionEnvironmentDescriptor["profile"],
 ): ReadonlyArray<LinkBatchCandidate> =>
   machines.map((machine) => ({
     machine,
-    blocked:
-      links !== "loaded"
+    blocked: !environmentProfilesMatch(sourceProfile, machine.profile)
+      ? "different_profile"
+      : links !== "loaded"
         ? "links_unknown"
         : machine.linked
           ? "linked"
@@ -67,6 +72,8 @@ export const linkBatchCandidates = (
 
 export const linkBatchBlockLabel = (blocked: LinkBatchBlock, resolve: M = mSource): string => {
   switch (blocked) {
+    case "different_profile":
+      return resolve(msg("Different profile"));
     case "links_unknown":
       return resolve(msg("Not known yet whether it is linked"));
     case "linked":

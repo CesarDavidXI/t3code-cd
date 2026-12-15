@@ -270,6 +270,7 @@ const sdkFlags = {
 
 export const load: Effect.Effect<OtelEnvironment> = Config.all({
   ...sdkFlags,
+  profile: Config.String("T3CODE_PROFILE").pipe(Config.option),
   resource: resourceAttributes,
   generic: settings("OTEL_EXPORTER_OTLP_"),
   traces: settings("OTEL_EXPORTER_OTLP_TRACES_"),
@@ -281,8 +282,9 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
     logs: exporter("OTEL_LOGS_EXPORTER"),
   }),
 }).pipe(
-  Effect.map(({ t3, spec, resource, generic, exporters, ...own }) => {
-    const disabled = t3.value ?? spec.value ?? false;
+  Effect.map(({ t3, spec, profile, resource, generic, exporters, ...own }) => {
+    const workProfile = Option.getOrUndefined(profile)?.trim().toLowerCase() === "work";
+    const disabled = workProfile || (t3.value ?? spec.value ?? false);
     const signals = disabled
       ? undefined
       : {
@@ -299,7 +301,7 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
       resource.warning,
       ...Array.from(used, (setting) => setting.warning),
     ].filter((warning) => warning !== undefined);
-    if (disabled) {
+    if (disabled && !workProfile) {
       warnings.push(
         t3.value
           ? "T3CODE_OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it"
@@ -342,11 +344,16 @@ export const isCiEnvironment = (env: Readonly<Record<string, string | undefined>
     return value !== undefined && value !== "" && value !== "false" && value !== "0";
   });
 
+/** Work profile hard-disables all outbound telemetry, OTLP exports, relay tracing, and feedback. */
+export const isWorkProfileEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
+  env.T3CODE_PROFILE?.trim().toLowerCase() === "work";
+
 /** The cross-tool `DO_NOT_TRACK=1` convention turns off product analytics and relay tracing. */
 export const isDoNotTrackSet = (env: Readonly<Record<string, string | undefined>>) =>
   T3CODE_TRUE.includes(env.DO_NOT_TRACK?.trim().toLowerCase() ?? "");
 
 export const isRelayTracingEnabled = (env: Readonly<Record<string, string | undefined>>) =>
+  !isWorkProfileEnvironment(env) &&
   Config.all({
     ...sdkFlags,
     telemetry: flag("T3CODE_TELEMETRY_ENABLED", T3CODE_TRUE, T3CODE_FALSE, String),

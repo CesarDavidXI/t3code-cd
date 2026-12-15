@@ -5,6 +5,7 @@ import {
   resolveEnvironmentMachineKind,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ExecutionEnvironmentDescriptor,
   type ResolvedKeybindingsConfig,
   type ScopedProjectRef,
 } from "@t3tools/contracts";
@@ -117,6 +118,12 @@ export function DraftHeroHeadline({
         ] as const,
     ),
   );
+  const profileByEnvironmentId = new Map(
+    environments.map((environment) => [
+      environment.environmentId,
+      environment.serverConfig?.environment.profile,
+    ]),
+  );
   const activeProjectGroup =
     activeProjectRef === null
       ? null
@@ -196,6 +203,7 @@ export function DraftHeroHeadline({
       showProjectEnvironments={showProjectEnvironments}
       primaryEnvironmentId={primaryEnvironmentId}
       environmentMachineById={environmentMachineById}
+      profileByEnvironmentId={profileByEnvironmentId}
       keybindings={keybindings}
       scratchWorkspaceRootFor={scratchWorkspaceRootFor}
       onSelectProject={selectProject}
@@ -291,6 +299,7 @@ function DraftHeroProjectPicker({
   showProjectEnvironments,
   primaryEnvironmentId,
   environmentMachineById,
+  profileByEnvironmentId,
   keybindings,
   scratchWorkspaceRootFor,
   onSelectProject,
@@ -304,6 +313,10 @@ function DraftHeroProjectPicker({
   readonly showProjectEnvironments: boolean;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
+  readonly profileByEnvironmentId: ReadonlyMap<
+    EnvironmentId,
+    ExecutionEnvironmentDescriptor["profile"]
+  >;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId) => string | null;
   readonly onSelectProject: (project: SidebarProjectPickerEntry["targetProject"]) => void;
@@ -390,6 +403,7 @@ function DraftHeroProjectPicker({
     showProjectEnvironments,
     primaryEnvironmentId,
     environmentMachineById,
+    profileByEnvironmentId,
     pinShortcutLabel,
     pickableGroups,
   };
@@ -511,6 +525,7 @@ function DraftHeroProjectPicker({
                     group={entry.group}
                     primaryEnvironmentId={primaryEnvironmentId}
                     machineByEnvironmentId={environmentMachineById}
+                    profileByEnvironmentId={profileByEnvironmentId}
                   />
                 ) : null}
               </ComboboxItem>

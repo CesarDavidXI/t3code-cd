@@ -9,6 +9,8 @@ import {
 } from "./methods/appleSpeech.ts";
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
+import * as IslandIpc from "./methods/island.ts";
+import { switchProfile } from "./methods/profile.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
 import {
@@ -104,6 +106,10 @@ import {
 export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
   yield* installNotificationBadge();
+  yield* ipc.handle(IslandIpc.publishIslandStatus);
+  yield* ipc.handle(IslandIpc.getIslandEnabled);
+  yield* ipc.handle(IslandIpc.setIslandEnabled);
+  yield* ipc.handle(IslandIpc.toggleIsland);
   yield* PreviewIpc.installPreviewEventForwarding();
 
   yield* ipc.handle(AppActivationIpc.setReady);
@@ -127,6 +133,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(setLocalEnvironmentEnabled);
   yield* ipc.handle(getHostEnvironmentId);
   yield* ipc.handle(getLocalEnvironmentBearerToken);
+  yield* ipc.handle(switchProfile);
 
   yield* ipc.handle(startFileDrag);
   yield* ipc.handle(restartAudioService);

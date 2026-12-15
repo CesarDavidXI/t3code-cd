@@ -30,7 +30,7 @@ describe("linkBatchCandidates", () => {
     ];
     const writable = new Set([id("ready"), id("linked"), id("offline"), id("loopback")]);
     expect(
-      linkBatchCandidates(machines, writable, "loaded").map(({ machine, blocked }) => [
+      linkBatchCandidates(machines, writable, "loaded", "personal").map(({ machine, blocked }) => [
         machine.label,
         blocked,
       ]),
@@ -42,6 +42,28 @@ describe("linkBatchCandidates", () => {
       ["viewer", "no_access"],
       ["loopback", "no_address"],
     ]);
+  });
+
+  it("blocks known cross-profile targets even while the links list is loading", () => {
+    const machines = [machine("personal"), machine("work", { profile: "work" })];
+    const candidates = linkBatchCandidates(
+      machines,
+      new Set(machines.map((entry) => entry.environmentId)),
+      "loading",
+      "work",
+    );
+    expect(candidates.map(({ blocked }) => blocked)).toEqual([
+      "different_profile",
+      "links_unknown",
+    ]);
+    expect(
+      linkBatchCandidates(
+        machines,
+        new Set(machines.map((entry) => entry.environmentId)),
+        "loaded",
+        "personal",
+      ).map(({ blocked }) => blocked),
+    ).toEqual([null, "different_profile"]);
   });
 });
 

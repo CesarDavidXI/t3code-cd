@@ -208,20 +208,21 @@ export const resolveServerEnvironmentLabel = Effect.fn("resolveServerEnvironment
     return override.value;
   }
 
-  const friendlyHostLabel = yield* resolveFriendlyHostLabel();
-  if (friendlyHostLabel) {
-    return friendlyHostLabel;
-  }
-
-  const hostname = normalizeLabel(yield* HostProcess.Hostname);
-  if (hostname) {
-    // WSL inherits the Windows hostname, so qualify it to tell the two environments apart.
-    if (yield* isWsl()) {
-      const distro = normalizeLabel((yield* HostProcess.Environment).WSL_DISTRO_NAME);
-      return distro ? `${hostname} WSL (${distro})` : `${hostname} WSL`;
+  const isWorkProfile = (yield* HostProcess.Environment).T3CODE_PROFILE === "work";
+  let hostLabel = yield* resolveFriendlyHostLabel();
+  if (hostLabel === null) {
+    const hostname = normalizeLabel(yield* HostProcess.Hostname);
+    if (hostname) {
+      // WSL inherits the Windows hostname, so qualify it to tell the two environments apart.
+      if (yield* isWsl()) {
+        const distro = normalizeLabel((yield* HostProcess.Environment).WSL_DISTRO_NAME);
+        hostLabel = distro ? `${hostname} WSL (${distro})` : `${hostname} WSL`;
+      } else {
+        hostLabel = hostname;
+      }
     }
-    return hostname;
   }
 
-  return normalizeLabel(input.cwdBaseName) ?? "T3 environment";
+  const label = hostLabel ?? normalizeLabel(input.cwdBaseName) ?? "T3 environment";
+  return isWorkProfile && !label.endsWith("(Work)") ? `${label} (Work)` : label;
 });

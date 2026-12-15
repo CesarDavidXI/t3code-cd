@@ -4,6 +4,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageWindow,
+  type TurnTokenUsage,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -70,6 +71,7 @@ export interface ThreadDetailsUsageInput {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly latestTurnUsage?: TurnTokenUsage | null;
 }
 
 export type UsageTone = "error" | "warning" | null;
@@ -90,9 +92,11 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
+  latestTurnUsage,
 }: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
@@ -146,7 +150,11 @@ export function ThreadDetailsUsage({
     ]);
   }
   const collapsed = collapsedGroups(saved);
-  if (!resolved && quotas.length === 0) return null;
+  const turnUsage =
+    latestTurnUsage?.models?.length || latestTurnUsage?.aiCredits ? latestTurnUsage : null;
+  if (!resolved && quotas.length === 0 && !turnUsage) return null;
+  const counts = new Intl.NumberFormat(locale);
+  const credits = new Intl.NumberFormat(locale, { maximumFractionDigits: 9 });
 
   return (
     <ThreadDetailsSection
@@ -284,6 +292,38 @@ export function ThreadDetailsUsage({
           );
         })}
       </div>
+      {turnUsage && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-2 py-1.5 text-xs">
+          <dt className="col-span-2 font-medium">{gt`Latest turn`}</dt>
+          {turnUsage.models && (
+            <>
+              <dt className="text-muted-foreground">{gt`Model used`}</dt>
+              <dd className="break-words text-right">{turnUsage.models.join(", ")}</dd>
+            </>
+          )}
+          {turnUsage.aiCredits && (
+            <>
+              <dt className="text-muted-foreground">{gt`AI credits`}</dt>
+              <dd className="text-right tabular-nums">
+                {credits.format(turnUsage.aiCredits.nanoCredits / 1e9)}
+                {turnUsage.aiCredits.status === "partial" && <> {gt`(partial)`}</>}
+              </dd>
+            </>
+          )}
+          {turnUsage.inputTokens !== undefined && (
+            <>
+              <dt className="text-muted-foreground">{gt`Input tokens`}</dt>
+              <dd className="text-right tabular-nums">{counts.format(turnUsage.inputTokens)}</dd>
+            </>
+          )}
+          {turnUsage.outputTokens !== undefined && (
+            <>
+              <dt className="text-muted-foreground">{gt`Output tokens`}</dt>
+              <dd className="text-right tabular-nums">{counts.format(turnUsage.outputTokens)}</dd>
+            </>
+          )}
+        </dl>
+      )}
     </ThreadDetailsSection>
   );
 }

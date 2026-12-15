@@ -24,6 +24,8 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
+import * as FailoverAuthority from "./failover/FailoverAuthority.ts";
+import * as FailoverRuntimeWiring from "./failover/FailoverRuntimeWiring.ts";
 
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -48,6 +50,7 @@ import {
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
@@ -137,6 +140,11 @@ import {
   PersistChatAttachmentsError,
   RpcClientId,
   EnvironmentAuthorizationError,
+  FailoverFenceRequiredError,
+  FailoverGenerationConflictError,
+  FailoverLeaseError,
+  FailoverOperationError,
+  FailoverProfileMismatchError,
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
@@ -3424,6 +3432,11 @@ const layerWsRpc = (
         const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
         const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
         const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+        const failover = yield* FailoverAuthority.FailoverAuthority;
+        const failoverRuntime = yield* FailoverRuntimeWiring.FailoverRpcServices;
+        const failoverCoordinator = failoverRuntime.coordinator;
+        const failoverPeer = failoverRuntime.peer;
+        const failoverSourceRuntime = failoverRuntime.sourceRuntime;
         const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -3431,6 +3444,8 @@ const layerWsRpc = (
         const layoutCommandApprovalWrites =
           yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
+        const serverEnvironmentDescriptor = yield* serverEnvironment.getDescriptor;
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
         const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
@@ -3467,6 +3482,24 @@ const layerWsRpc = (
           currentSession.scopes.includes(requiredScope)
             ? effect
             : Effect.fail(rpcAuthorizationError(requiredScope));
+        const FailoverRpcErrors = Schema.Union([
+          EnvironmentAuthorizationError,
+          FailoverLeaseError,
+          FailoverProfileMismatchError,
+          FailoverFenceRequiredError,
+          FailoverGenerationConflictError,
+          FailoverOperationError,
+        ]);
+        const isFailoverRpcError = Schema.is(FailoverRpcErrors);
+        const failoverRpc = <A, E, R>(
+          operation: "read" | "write",
+          effect: Effect.Effect<A, E, R>,
+        ) =>
+          effect.pipe(
+            Effect.mapError((cause) =>
+              isFailoverRpcError(cause) ? cause : new FailoverOperationError({ operation }),
+            ),
+          );
 
         const listAcpRegistryProviders = Effect.fn("ws.acpRegistry.listProviders")(function* (
           input: AcpRegistryListProvidersInput,
@@ -4246,6 +4279,139 @@ const layerWsRpc = (
           [WS_METHODS.peerLinksAnswerRequest]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(peerLinkRequests.answer(input)),
+            ),
+          [WS_METHODS.failoverList]: (input) =>
+            failoverRpc(
+              "read",
+              authorizeEffect(
+                AuthOrchestrationReadScope,
+                failover.listLeases(input).pipe(Effect.map((leases) => ({ leases }))),
+              ),
+            ),
+          [WS_METHODS.failoverGet]: (input) =>
+            failoverRpc(
+              "read",
+              authorizeEffect(
+                AuthOrchestrationReadScope,
+                Effect.gen(function* () {
+                  const enrollment = yield* failoverCoordinator.getSourceEnrollment(input.threadId);
+                  if (
+                    enrollment !== null &&
+                    enrollment.standbyEnvironmentId !== serverEnvironmentDescriptor.environmentId
+                  ) {
+                    return yield* failoverPeer.getStatus(enrollment.standbyEnvironmentId, input);
+                  }
+                  return yield* failover.getLease(input);
+                }),
+              ),
+            ),
+          [WS_METHODS.failoverEnroll]: (input) =>
+            failoverRpc(
+              "write",
+              authorizeEffect(
+                AuthOrchestrationOperateScope,
+                Effect.gen(function* () {
+                  if (input.standbyEnvironmentId === serverEnvironmentDescriptor.environmentId) {
+                    return yield* failover.enroll(input);
+                  }
+                  const lease = yield* failoverPeer.enroll(input.standbyEnvironmentId, input);
+                  yield* failoverCoordinator.recordSourceEnrollment({
+                    threadId: input.threadId,
+                    profile: input.sourceProfile,
+                    standbyEnvironmentId: input.standbyEnvironmentId,
+                    sourceProjectId: input.sourceProjectId,
+                    targetProjectId: input.targetProjectId,
+                    lastKnownGeneration: lease.generation,
+                  });
+                  yield* failoverSourceRuntime.syncThreadNow(input.threadId).pipe(
+                    Effect.catchCause((cause) =>
+                      Effect.logWarning("Initial failover snapshot synchronization failed", {
+                        threadId: input.threadId,
+                        standbyEnvironmentId: input.standbyEnvironmentId,
+                        cause,
+                      }),
+                    ),
+                  );
+                  return lease;
+                }),
+              ),
+            ),
+          [WS_METHODS.failoverUnenroll]: (input) =>
+            failoverRpc(
+              "write",
+              authorizeEffect(
+                AuthOrchestrationOperateScope,
+                Effect.gen(function* () {
+                  const enrollment = yield* failoverCoordinator.getSourceEnrollment(input.threadId);
+                  if (
+                    enrollment !== null &&
+                    enrollment.standbyEnvironmentId !== serverEnvironmentDescriptor.environmentId
+                  ) {
+                    const lease = yield* failoverPeer.unenroll(
+                      enrollment.standbyEnvironmentId,
+                      input,
+                    );
+                    yield* failoverCoordinator.clearSourceEnrollment(input.threadId);
+                    return lease;
+                  }
+                  return yield* failover.unenroll(input);
+                }),
+              ),
+            ),
+          [WS_METHODS.failoverRenew]: (input) =>
+            failoverRpc(
+              "write",
+              authorizeEffect(AuthOrchestrationOperateScope, failover.renewLease(input)),
+            ),
+          [WS_METHODS.failoverCheckOwnership]: (input) =>
+            failoverRpc(
+              "read",
+              authorizeEffect(AuthOrchestrationReadScope, failover.checkOwnership(input)),
+            ),
+          [WS_METHODS.failoverFence]: (input) =>
+            failoverRpc(
+              "write",
+              authorizeEffect(AuthOrchestrationOperateScope, failover.markFenced(input)),
+            ),
+          [WS_METHODS.failoverPromote]: (input) =>
+            failoverRpc(
+              "write",
+              authorizeEffect(
+                AuthOrchestrationOperateScope,
+                Effect.gen(function* () {
+                  const enrollment = yield* failoverCoordinator.getSourceEnrollment(input.threadId);
+                  if (
+                    enrollment !== null &&
+                    enrollment.standbyEnvironmentId !== serverEnvironmentDescriptor.environmentId
+                  ) {
+                    return yield* failoverPeer.promoteStandby(
+                      enrollment.standbyEnvironmentId,
+                      input,
+                    );
+                  }
+                  return yield* failover.promoteStandby(input);
+                }),
+              ),
+            ),
+          [WS_METHODS.failoverHandback]: (input) =>
+            failoverRpc(
+              "write",
+              authorizeEffect(
+                AuthOrchestrationOperateScope,
+                Effect.gen(function* () {
+                  const enrollment = yield* failoverCoordinator.getSourceEnrollment(input.threadId);
+                  if (
+                    enrollment !== null &&
+                    enrollment.standbyEnvironmentId !== serverEnvironmentDescriptor.environmentId
+                  ) {
+                    return yield* failoverPeer.completeHandback(
+                      enrollment.standbyEnvironmentId,
+                      input,
+                    );
+                  }
+                  return yield* failover.completeHandback(input);
+                }),
+              ),
             ),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
@@ -5121,6 +5287,8 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const failover = yield* FailoverAuthority.FailoverAuthority;
+    const failoverRuntime = yield* FailoverRuntimeWiring.FailoverRpcServices;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5171,6 +5339,10 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              Layer.provide(Layer.succeed(FailoverAuthority.FailoverAuthority, failover)),
+              Layer.provide(
+                Layer.succeed(FailoverRuntimeWiring.FailoverRpcServices, failoverRuntime),
+              ),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

@@ -61,6 +61,7 @@ const presentation = (
     readonly saved?: ReadonlyArray<string>;
     readonly reported?: ReadonlyArray<string>;
     readonly connected?: boolean;
+    readonly profile?: "personal" | "work";
   } = {},
 ): EnvironmentPresentation & { readonly environmentId: EnvironmentId } => {
   const environmentId = EnvironmentId.make(id);
@@ -95,11 +96,14 @@ const presentation = (
       traceId: null,
     },
     serverConfig:
-      options.reported === undefined
+      options.reported === undefined && options.profile === undefined
         ? null
         : ({
-            environment: { platform: { machine: "laptop" } },
-            directEndpoints: options.reported.map((httpBaseUrl) => ({
+            environment: {
+              ...(options.profile === undefined ? {} : { profile: options.profile }),
+              platform: { machine: "laptop" },
+            },
+            directEndpoints: (options.reported ?? []).map((httpBaseUrl) => ({
               kind: "tailnet",
               httpBaseUrl,
             })),
@@ -112,6 +116,7 @@ const discovered = (
   id: string,
   label: string,
   machine?: "mac-mini",
+  profile?: "personal" | "work",
 ): RelayDiscoveredEnvironment => ({
   environment: {
     environmentId: EnvironmentId.make(id),
@@ -138,6 +143,7 @@ const discovered = (
           checkedAt: "2026-10-01T00:00:00.000Z",
           descriptor: {
             environmentId: EnvironmentId.make(id),
+            ...(profile === undefined ? {} : { profile }),
             label,
             platform: { os: "darwin", arch: "arm64", machine },
             serverVersion: "1.0.0",
@@ -148,6 +154,36 @@ const discovered = (
 });
 
 describe("linkableMachines", () => {
+  it("carries profile identity from saved and discovered descriptors", () => {
+    const here = presentation("environment-here", "Here", {
+      saved: ["http://localhost:3773"],
+      profile: "work",
+    });
+    const personal = presentation("environment-personal", "Personal", {
+      reported: ["https://personal.example.ts.net"],
+      profile: "personal",
+    });
+    const savedWork = presentation("environment-saved-work", "Work relay", {
+      connected: false,
+    });
+    const workConnect = discovered("environment-work-connect", "Work Connect", "mac-mini", "work");
+    const workRelay = discovered("environment-saved-work", "Work relay", "mac-mini", "work");
+    const machines = linkableMachines({
+      environments: [here, personal, savedWork],
+      threadEnvironmentId: here.environmentId,
+      links: [],
+      connect: new Map([
+        [workConnect.environment.environmentId, workConnect],
+        [workRelay.environment.environmentId, workRelay],
+      ]),
+    });
+    expect(machines.map(({ label, profile }) => [label, profile])).toEqual([
+      ["Personal", "personal"],
+      ["Work relay", "work"],
+      ["Work Connect", "work"],
+    ]);
+  });
+
   it("lists the other machines with reported addresses before saved ones, once each", () => {
     const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
     // A loopback address would name the linking server itself, so it is no address of the VPS.

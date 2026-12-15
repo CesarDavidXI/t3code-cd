@@ -101,6 +101,7 @@ import {
 import { idleShareFlagAtom, idleShareImportPhaseAtom } from "./incomingShareImport";
 import { newTaskFlowKey } from "./new-task-flow-state";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
+import { WorkProfileBadge } from "../../components/ui/WorkProfileBadge";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
@@ -567,6 +568,10 @@ export function NewTaskDraftScreen(props: {
     flow.environments.find(
       (environment) => environment.environmentId === flow.selectedEnvironmentId,
     )?.environmentLabel ?? gt`Environment`;
+  const selectedEnvironmentIdentityLabel =
+    selectedEnvironmentServerConfig?.environment.profile === "work"
+      ? gt`${{ environment: selectedEnvironmentLabel }} (Work)`
+      : selectedEnvironmentLabel;
   const availableCurrentBranchName =
     flow.availableBranches.find((branch) => branch.current)?.name ??
     flow.availableBranches.find((branch) => branch.isDefault)?.name ??
@@ -777,6 +782,7 @@ export function NewTaskDraftScreen(props: {
       connectionState={connectionState}
       label={selectedEnvironmentLabel}
       machineKind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
+      isWorkProfile={selectedEnvironmentServerConfig?.environment.profile === "work"}
       disabled={isComposerInteractionLocked}
       onChooseEnvironment={() => openContextPicker("NewTaskEnvironment")}
     />
@@ -906,8 +912,8 @@ export function NewTaskDraftScreen(props: {
         <ComposerInlineControl
           accessibilityLabel={
             connectionState === "connected"
-              ? gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Connected`
-              : gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Offline`
+              ? gt`Choose environment, ${{ label: selectedEnvironmentIdentityLabel }}, Connected`
+              : gt`Choose environment, ${{ label: selectedEnvironmentIdentityLabel }}, Offline`
           }
           chevronDirection="right"
           disabled={isComposerInteractionLocked}
@@ -922,9 +928,17 @@ export function NewTaskDraftScreen(props: {
           maxWidth="100%"
           onPress={() => openContextPicker("NewTaskEnvironment")}
           suffix={
-            connectionState === "connected" ? null : (
-              <ConnectionStatusDot state="error" pulse={false} size={6} />
-            )
+            selectedEnvironmentServerConfig?.environment.profile === "work" ||
+            connectionState !== "connected" ? (
+              <View className="flex-row items-center gap-1">
+                {selectedEnvironmentServerConfig?.environment.profile === "work" ? (
+                  <WorkProfileBadge />
+                ) : null}
+                {connectionState === "connected" ? null : (
+                  <ConnectionStatusDot state="error" pulse={false} size={6} />
+                )}
+              </View>
+            ) : null
           }
         />
       </View>

@@ -27,6 +27,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { Sheet } from "../../components/ui/Sheet";
+import { WorkProfileBadge } from "../../components/ui/WorkProfileBadge";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { peerLinkEnvironment, useLinkableMachines } from "../../state/peerLinks";
@@ -76,6 +77,7 @@ function LinkSeveralSheet(props: {
   const gt = useGT();
   const m = useMessages();
   const insets = useSafeAreaInsets();
+  const sourceConfig = useEnvironmentServerConfig(props.environmentId);
   const machines = useLinkableMachines(props.environmentId, true);
   // The same shared list `useLinkableMachines` reads `linked` from.
   const links = useEnvironmentQuery(
@@ -104,7 +106,12 @@ function LinkSeveralSheet(props: {
     reportFailure: false,
     reportDefect: false,
   });
-  const candidates = linkBatchCandidates(machines, writable, linksState);
+  const candidates = linkBatchCandidates(
+    machines,
+    writable,
+    linksState,
+    sourceConfig?.environment.profile,
+  );
   const selectable = candidates.flatMap(({ machine, blocked }) =>
     blocked === null && outcomes.get(machine.environmentId)?.kind !== "linked" ? [machine] : [],
   );
@@ -245,6 +252,7 @@ function LinkSeveralSheet(props: {
                       >
                         {machine.label}
                       </Text>
+                      {machine.profile === "work" ? <WorkProfileBadge /> : null}
                       {status === null ? null : (
                         <Text
                           className={

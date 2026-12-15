@@ -5,6 +5,7 @@ import {
   linkDestination,
   linkPairingNotice,
 } from "@t3tools/client-runtime/link-request";
+import { environmentProfilesMatch, type ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { CloudOffIcon } from "lucide-react";
 import { useId } from "react";
@@ -12,6 +13,7 @@ import { useId } from "react";
 import { environmentCatalog } from "~/connection/catalog";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { WorkProfileBadge } from "../WorkProfileBadge";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -119,11 +121,18 @@ export function LinkMachineBadge({ machine }: { readonly machine: LinkableMachin
   );
 }
 
-function MachineName({ machine }: { readonly machine: LinkableMachine }) {
+function MachineName({
+  machine,
+  showProfile = true,
+}: {
+  readonly machine: LinkableMachine;
+  readonly showProfile?: boolean;
+}) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       <EnvironmentMachineIcon kind={machine.machine} className="size-4 shrink-0 opacity-80" />
       <span className="min-w-0 truncate">{machine.label}</span>
+      {showProfile && machine.profile === "work" ? <WorkProfileBadge /> : null}
     </span>
   );
 }
@@ -134,11 +143,13 @@ export function LinkMachineSelect({
   value,
   onChange,
   disabled,
+  sourceProfile,
 }: {
   readonly machines: ReadonlyArray<LinkableMachine>;
   readonly value: string | null;
   readonly onChange: (value: string) => void;
   readonly disabled: boolean;
+  readonly sourceProfile: ExecutionEnvironmentDescriptor["profile"];
 }) {
   const gt = useGT();
   const labelId = useId();
@@ -162,20 +173,34 @@ export function LinkMachineSelect({
               return machine === undefined ? (
                 gt`Choose a machine`
               ) : (
-                <MachineName machine={machine} />
+                <MachineName machine={machine} showProfile={machine.profile === "work"} />
               );
             }}
           </SelectValue>
         </SelectTrigger>
         <SelectPopup alignItemWithTrigger={false}>
-          {machines.map((machine) => (
-            <SelectItem key={machine.environmentId} value={machine.environmentId} hideIndicator>
-              <span className="flex min-w-0 items-center justify-between gap-3">
-                <MachineName machine={machine} />
-                <LinkMachineBadge machine={machine} />
-              </span>
-            </SelectItem>
-          ))}
+          {machines.map((machine) => {
+            const profileMatches = environmentProfilesMatch(sourceProfile, machine.profile);
+            return (
+              <SelectItem
+                key={machine.environmentId}
+                value={machine.environmentId}
+                hideIndicator
+                disabled={!profileMatches}
+              >
+                <span className="flex min-w-0 items-center justify-between gap-3">
+                  <MachineName machine={machine} />
+                  {profileMatches ? (
+                    <LinkMachineBadge machine={machine} />
+                  ) : (
+                    <Badge variant="warning" size="sm">
+                      <T>Different profile</T>
+                    </Badge>
+                  )}
+                </span>
+              </SelectItem>
+            );
+          })}
           <SelectItem value={ANOTHER_ADDRESS} hideIndicator>
             <T>Another address…</T>
           </SelectItem>

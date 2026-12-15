@@ -1,4 +1,6 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Vite config resolves build paths before Effect starts.
 import * as NodeZlib from "node:zlib";
+import * as NodePath from "node:path";
 
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -531,7 +533,9 @@ export default defineConfig(({ command, mode }) => {
       devSourcemap: buildSourcemap !== false,
     },
     build: {
-      outDir: "dist",
+      outDir: process.env.T3CODE_DESKTOP_ARTIFACT_BUILD_ROOT?.trim()
+        ? NodePath.resolve(process.env.T3CODE_DESKTOP_ARTIFACT_BUILD_ROOT, "apps/web/dist")
+        : "dist",
       emptyOutDir: true,
       manifest: true,
       sourcemap: buildSourcemap,

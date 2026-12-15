@@ -24,6 +24,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { WorkProfileBadge } from "../WorkProfileBadge";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -84,9 +85,10 @@ export function LinkSeveralEnvironmentsDialog({
   const gt = useGT();
   const m = useMessages();
   const formId = useId();
-  const sourceLabel = useEnvironments().environments.find(
+  const source = useEnvironments().environments.find(
     (environment) => environment.environmentId === environmentId,
-  )?.label;
+  );
+  const sourceLabel = source?.label;
   const known = useLinkableMachines(environmentId, open);
   const machines =
     presetOnly && preset !== undefined
@@ -116,7 +118,12 @@ export function LinkSeveralEnvironmentsDialog({
     ...quiet,
   });
   const [alsoLinkBack, setAlsoLinkBack] = useState(false);
-  const candidates = linkBatchCandidates(machines, writable, linksState);
+  const candidates = linkBatchCandidates(
+    machines,
+    writable,
+    linksState,
+    source?.serverConfig?.environment.profile,
+  );
   const selectable = candidates.flatMap(({ machine, blocked }) =>
     blocked === null && outcomes.get(machine.environmentId)?.kind !== "linked" ? [machine] : [],
   );
@@ -327,7 +334,12 @@ export function LinkSeveralEnvironmentsDialog({
                             className="size-4 shrink-0 text-muted-foreground"
                           />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-medium">{machine.label}</span>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="block min-w-0 truncate font-medium">
+                                {machine.label}
+                              </span>
+                              {machine.profile === "work" ? <WorkProfileBadge /> : null}
+                            </span>
                             {outcome?.kind === "failed" && outcome.detail !== null ? (
                               <span className="block text-xs text-destructive">
                                 {outcome.detail}

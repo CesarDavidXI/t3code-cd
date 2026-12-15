@@ -62,9 +62,11 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  ActivityIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
+  BriefcaseIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -87,8 +89,15 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  UserIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { APP_PROFILE } from "../branding";
+import {
+  canSwitchDesktopProfile,
+  otherDesktopProfile,
+  switchDesktopProfile,
+} from "../desktopProfile";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1568,6 +1577,34 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+
+  if (canSwitchDesktopProfile()) {
+    const targetProfile = otherDesktopProfile(APP_PROFILE ?? "personal");
+    const TargetIcon = targetProfile === "work" ? BriefcaseIcon : UserIcon;
+    actionItems.push({
+      kind: "action",
+      value: "action:switch-profile",
+      searchTerms: ["profile", "switch", "personal", "work", "account"],
+      title: targetProfile === "work" ? gt`Switch to Work profile` : gt`Switch to Personal profile`,
+      icon: <TargetIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await switchDesktopProfile(targetProfile);
+      },
+    });
+  }
+
+  if (typeof window !== "undefined" && window.desktopBridge?.toggleIsland) {
+    actionItems.push({
+      kind: "action",
+      value: "action:toggle-dynamic-island",
+      searchTerms: ["dynamic", "island", "hud", "floating", "status", "bar"],
+      title: gt`Toggle Dynamic Island`,
+      icon: <ActivityIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await window.desktopBridge?.toggleIsland?.();
+      },
+    });
+  }
 
   if (projects.length > 0) {
     const activeProjectTitle =

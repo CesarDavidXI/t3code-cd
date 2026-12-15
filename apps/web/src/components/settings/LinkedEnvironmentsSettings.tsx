@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/link-batch";
 import {
   ANOTHER_ADDRESS,
+  type LinkableMachine,
   type LinkPairingInput,
   linkPairing,
   staleLinkChoices,
@@ -13,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/link-request";
 import {
   AuthAccessWriteScope,
+  environmentProfilesMatch,
   type AuthMcpClientAccess,
   type EnvironmentId,
   type PeerLinkSummary,
@@ -307,7 +309,7 @@ export function LinkEnvironmentDialog({
   const routes = useLinkThroughRoutes(environmentId, open);
   // Machines this app has no entry for are still pickable when one of its environments links
   // to them at full access.
-  const machines = [
+  const machines: ReadonlyArray<LinkableMachine> = [
     ...saved,
     ...[...routes.values()]
       .filter((route) => saved.every((machine) => machine.environmentId !== route.environmentId))
@@ -360,6 +362,11 @@ export function LinkEnvironmentDialog({
   const prefilledExpected = prefilledAddress ? (prefill?.expected ?? null) : null;
   const machine = machines.find((candidate) => candidate.environmentId === selected) ?? null;
   const targetId = machine?.environmentId ?? null;
+  const sourceProfile = source?.serverConfig?.environment.profile;
+  const profileMatches =
+    machine === null || source === null
+      ? true
+      : environmentProfilesMatch(sourceProfile, machine.profile);
   const prepared = usePreparedConnection(targetId);
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
@@ -387,9 +394,11 @@ export function LinkEnvironmentDialog({
   const canMint = pairing.kind === "mint";
   // Minting with this client's own session there comes first: it needs no third machine. A pasted
   // code wins over a route, even one that shows up after the paste.
-  const throughCandidate = pairingInput.pasted
-    ? null
-    : (prefilledThrough ?? (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
+  const throughCandidate =
+    !profileMatches || pairingInput.pasted
+      ? null
+      : (prefilledThrough ??
+        (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
   const via = useEnvironment(throughCandidate?.viaEnvironmentId ?? null);
   // The environment holding the link refuses a level this client's session there does not hold.
   const mayPairThrough = useAtomValue(
@@ -412,12 +421,13 @@ export function LinkEnvironmentDialog({
       ? pairing
       : null;
   const linkBack = useLinkBackOffers(environmentId, targetId === null ? [] : [targetId], open);
-  const backOffer = linkBack.offerFor(targetId);
+  const backOffer = profileMatches ? linkBack.offerFor(targetId) : { kind: "hidden" as const };
   const ready =
-    through !== null ||
-    (selected !== null &&
-      (!needsAddress || address.trim().length > 0) &&
-      (canMint || pairingCode.trim().length > 0));
+    profileMatches &&
+    (through !== null ||
+      (selected !== null &&
+        (!needsAddress || address.trim().length > 0) &&
+        (canMint || pairingCode.trim().length > 0)));
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
@@ -602,12 +612,18 @@ export function LinkEnvironmentDialog({
                 machines={machines}
                 value={selected}
                 disabled={busy}
+                sourceProfile={sourceProfile}
                 onChange={(next) => {
                   // The opt-in names one machine: it does not carry over to another.
                   if (next !== selected) setAlsoLinkBack(false);
                   setChoice(next);
                 }}
               />
+            ) : null}
+            {!profileMatches ? (
+              <p className="text-xs text-warning-foreground">
+                <T>Environments with different profiles cannot be linked.</T>
+              </p>
             ) : null}
             {machine?.linked ? (
               <p className="text-xs text-muted-foreground">

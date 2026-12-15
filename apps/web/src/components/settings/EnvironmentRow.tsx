@@ -4,7 +4,11 @@ import {
   connectionRouteLabelText,
   connectionRoutes,
 } from "@t3tools/client-runtime/connection";
-import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@t3tools/contracts";
+import type {
+  DesktopSshEnvironmentTarget,
+  EnvironmentMachineKind,
+  ExecutionEnvironmentDescriptor,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { mSource, msg, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -14,6 +18,7 @@ import type { EnvironmentPresentation } from "~/state/environments";
 import { usePreparedConnection } from "~/state/session";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { WorkProfileBadge } from "../WorkProfileBadge";
 import type { MessageResolver } from "../../i18n/messages";
 import { textDirection } from "~/textDirection";
 
@@ -78,6 +83,7 @@ export function EnvironmentTransportLabel(props: {
 export function EnvironmentRow({
   kind,
   label,
+  profile,
   subtitle,
   below,
   detail,
@@ -87,6 +93,7 @@ export function EnvironmentRow({
 }: {
   readonly kind: EnvironmentMachineKind;
   readonly label: string;
+  readonly profile?: ExecutionEnvironmentDescriptor["profile"];
   readonly subtitle: ReactNode;
   readonly below?: ReactNode;
   readonly detail?: ReactNode;
@@ -108,11 +115,11 @@ export function EnvironmentRow({
         className={cn("size-4 text-muted-foreground", dimmed && "opacity-60")}
       />
       <div className={cn("min-w-0", dimmed && "opacity-60")}>
-        <p
-          className="truncate text-left text-sm font-medium text-foreground"
-          dir={textDirection(label)}
-        >
-          {label}
+        <p className="flex min-w-0 items-center gap-1.5 text-left text-sm font-medium text-foreground">
+          <span className="truncate" dir={textDirection(label)}>
+            {label}
+          </span>
+          {profile === "work" ? <WorkProfileBadge /> : null}
         </p>
         <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
         {below}

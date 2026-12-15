@@ -245,6 +245,7 @@
   "1436d705d1050f37": "cambió el estado",
   "1076a1951e6b3b7a": "Para escribir en este gestor de issues se necesita el permiso de escritura de control de versiones.",
   "926484cbb3c88023": "Esta issue está fuera del ámbito de todos los proyectos, así que aquí es de solo lectura.",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "Aún no se sabe si está vinculada",
   "e4a5c813644623b8": "Ya vinculada",
   "925784e5630d12ab": "Esta app no está conectada a ella",
@@ -323,6 +324,7 @@
   "b6bcd5a674924f68": "Pull requests",
   "b1b6544a2908aef6": "Incidencias",
   "883cb1fd1467ce6f": "Uso",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -6684,6 +6686,9 @@
   "5fc39e81d8249875": "Entornos",
   "a20baba0c6f9c47f": "Conectar un entorno",
   "5480cdeb9795f7a1": "Ningún entorno conectado puede añadir un proyecto",
+  "7ed02d057733f872": "Switch to Work profile",
+  "ec1e49854c0fa1a7": "Switch to Personal profile",
+  "676207a52ccd087d": "Toggle Dynamic Island",
   "abd95723403df0ca": ["Nuevo hilo en ", ["project"]],
   "7ad1ff3a368cfe88": "Nuevo hilo en...",
   "571ffaa4bc0b1432": "Nuevo hilo sin proyecto",
@@ -7451,7 +7456,9 @@
   "6958c12e7c5bf16f": "Reintentar",
   "2722434ea4c58f16": "No se pudo reintentar la clonación",
   "006696ad3b4cd3fd": "Quitar proyecto",
+  "46622b99664fb0fe": ["Also on ", ["labels"], ", including Work"],
   "f09f5d0ff34c855e": ["También en ", ["labels"]],
+  "61d88c2650590ba5": ["On ", ["labels"], ", including Work"],
   "b288326dbc315f0e": ["En ", ["labels"]],
   "e201f553d62bbf4f": ["Desfijar ", ["name"]],
   "6f912b1f808787d4": ["Fijar ", ["name"]],
@@ -8384,7 +8391,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitud de cambios", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitud de cambios",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8393,7 +8404,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitudes de cambios", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitudes de cambios",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8685,6 +8700,7 @@
   ],
   "536d19946cd9f550": "Los títulos actuales ya encajan con estos hilos.",
   "086b6cef06dbbd41": "Esos títulos ya encajan con sus hilos.",
+  "2713e2918ae87fcc": "Work",
   "5bbacca51fb6de81": ["No se pudo preparar el entorno SSH: ", ["message"]],
   "7961921fa0027283": "El entorno SSH no emitió una credencial de emparejamiento.",
   "5f186df546f1f73c": [
@@ -11334,6 +11350,22 @@
   "65f3b974446a77d7": "Copiar enlace",
   "46f3ce2313cc1fbf": "Vincular al hilo",
   "3891abbe6d922b98": "Desvincular del hilo",
+  "6c5d5a841c35880c": "The standby environment is unreachable. Reconnect it and try again.",
+  "81d8e6fe752b6dd5": [
+    ["details"],
+    " Check the failover state and environment connection, then try again."
+  ],
+  "c721f6302efc0cf6": "Could not enroll thread for failover",
+  "9a7fd4f66199f7a8": "Could not disable auto-hotswap",
+  "1c64a0d739781d79": "Could not mark source fenced",
+  "099ba05adf526e74": "Could not promote standby",
+  "8fa8ca499fd01437": "Could not hand back thread",
+  "0632897fddd4cf64": "Thread failover",
+  "2fb40f7354a5b6ba": "Failover",
+  "b6f8eba998197111": ["Standby: ", ["environment"]],
+  "aa960d91f7887dcc": ["Failover status: ", ["status"]],
+  "328e9f52fd7c31dd": "Loading failover status…",
+  "3385957f317622d0": "Failover status could not be loaded",
   "7e82ef7092c343b4": "(invitado)",
   "c1a07f59c7c5db2e": "Reintenta o quita las subidas fallidas antes de guardar.",
   "bd992b8d589981a8": "Supervisado",
@@ -13592,7 +13624,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quiere fusionar en ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quiere fusionar en ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "No se pudo guardar el acceso de los mantenedores",
   "0132728080519974": [
     "No se pudo copiar el enlace de la ",
@@ -15242,7 +15284,14 @@
   "90084d8fffa782d8": "Vinculada por ti",
   "d7ed527e069220cf": "Creada desde este hilo",
   "8f6d43742110dd63": "Vinculada por el agente",
-  "a3d03da7c8b9912e": ["vinculada", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculada",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrada en la pila",
   "edd5611a96a67013": "Descartada",
   "3d6039f3e56f6448": "Esperando el estado del host",
@@ -15275,10 +15324,24 @@
   "5f029a6440de2840": "Elementos vinculados no disponibles",
   "f4c3f09d10b451b3": "El entorno del hilo no está disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculada"], "other": [["count"], " vinculadas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculada"],
+        "other": [["count"], " vinculadas"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " abierta"], "other": [["count"], " abiertas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " abierta"],
+        "other": [["count"], " abiertas"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Siguiendo: el agente se activa cuando terminan las comprobaciones, alguien comenta o la rama tiene conflictos",
   "15a560968264b0ed": "Abrir",
@@ -15820,6 +15883,10 @@
   "1c8dbd99150e8f2e": "Restablecer el ancho de la vista previa HTML al valor predeterminado",
   "42f01328ce4aba60": "Ancho de la vista previa HTML",
   "c940675f5257fa3a": "Igual que el chat (predeterminado)",
+  "063404cd5a667474": "Profile",
+  "9d3a76c3bb6ca8f8": "Open or focus the selected profile in its own window.",
+  "b673518410a77ba3": "Dynamic Island",
+  "289550af3ae367fd": "Show a compact floating status bar at the top of the screen for profiles, running agents, and quotas.",
   "00364d9cedf7c909": "Muestra el esfuerzo de razonamiento en el cuadro de mensaje por su nombre, como Alto, o con barras.",
   "8945d4f46f6f548f": "Restablecer la visualización del esfuerzo al valor predeterminado",
   "ed11c79aa6b8865d": "Visualización del esfuerzo",
@@ -15967,7 +16034,16 @@
   "e05df18a60c4310e": "Política compartida",
   "1a242d5421628927": "Controla si el trabajo en segundo plano puede ejecutarse cuando vence un intervalo suscrito.",
   "77fdf9a4e5c0285d": "Actualiza en segundo plano el estado de las ramas remotas.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de estado de los proveedores",
   "bae66b38e31db722": "Actualiza la disponibilidad, las versiones y el estado de autenticación de los proveedores. Las actualizaciones del catálogo de modelos siguen a las comprobaciones de actualización de proveedores.",
   "4105164e21ea3baf": "Monitor de energía del host",
@@ -16995,6 +17071,12 @@
       }
     ]
   ],
+  "fbc5e532047dfd28": "Work profile",
+  "a6454c03ffe26c2d": [
+    ["label"],
+    ", Work profile, on your T3 Connect account, not added to this app. ",
+    ["status"]
+  ],
   "63227b6956602b1e": [
     ["label"],
     ", en tu cuenta de T3 Connect, no añadida a esta app. ",
@@ -17555,6 +17637,7 @@
   "03ce9bea5f88ddbd": "Esta app no puede confirmar que sea una de tus máquinas. El código de emparejamiento que pegues se envía allí.",
   "30b696434167411f": "Vinculado",
   "80bbda74ee500b82": "Máquina",
+  "2a73830ff9a075b3": "Different profile",
   "613383a88d730855": "Vincular varios entornos",
   "5b94e4df777b5267": ["Vincular varias máquinas desde ", ["source"]],
   "7a06c344a44a1337": "No seleccionar nada",
@@ -17679,6 +17762,7 @@
   "135dc50eb50cd920": "No se pudo olvidar el vínculo",
   "130e51beb6cf5aad": "Vincular un entorno",
   "122c3e355699e69d": "Así los agentes de aquí podrán iniciar hilos allí, enviarles mensajes y esperarlos. Aparece en Clientes autorizados, en Compartir y acceso de ese entorno, donde se puede revocar.",
+  "9c1fbea76e3b18f6": "Environments with different profiles cannot be linked.",
   "dc9a0b68d101e904": "Ya está vinculado. Vincularlo de nuevo lo renueva con el acceso que elijas.",
   "9920fdb274a59504": "Preferir",
   "ca272a649715dd4d": "Normal",
@@ -18081,6 +18165,7 @@
       "i": 1
     }
   ],
+  "76d4b51d0433f30e": "Change the provider’s environment token to use a different account.",
   "f507d41f66760d83": "Predeterminado del proveedor",
   "366e370da9d8b04c": "Abrir navegador",
   "50c877d9fa8db3ec": "Copiar enlace de inicio de sesión",
@@ -18141,6 +18226,24 @@
   "edf15df3ca3a5494": ["Eliminar la instancia ", ["instanceId"]],
   "6b841ed86e53896b": "Controlador",
   "2ae162803828606a": "Estado",
+  "203f737bfbb56191": ["Generation ", ["generation"]],
+  "efe1b528b52988b6": ["Last snapshot hash: ", ["hash"]],
+  "1c3a8787ddf5c816": ["Lease expires: ", ["timestamp"]],
+  "9aa7b3095a7e475e": "Only mark the source fenced after it has been stopped.",
+  "e17fdb94031c3a94": "Mark source fenced",
+  "76aba13282b8e9b9": "Promote standby",
+  "ed4788b17be8a963": "Hand back to source",
+  "30cb8b72260746a0": "Disable auto-hotswap",
+  "cd94e0dce6c24806": "No connected same-profile linked environments with projects are available.",
+  "b64580353440b7ce": "Standby environment",
+  "5f373b95acbc4eff": "Choose an environment",
+  "9c6c0983ae8aee1d": "Standby project",
+  "a59097f5dc3a5b35": "Enroll thread",
+  "6cdde9b0c50dcab0": "Off",
+  "f85d87ef9268d0f5": "Active on source",
+  "b8e4fbaa37a9a5cc": "Source fenced",
+  "9fdeef9f7e093caf": "Promoted on standby",
+  "99c137ad0761c5e8": "Handback pending",
   "c2beebce85252a36": "Nombre visible",
   "502e1de56ce98af5": "Etiqueta de la instancia",
   "9cd256a649ccf009": "Acceso al uso",
@@ -18879,6 +18982,10 @@
   "96f46fc6fb6f61f4": ["Editar ", ["label"]],
   "a6163bffd6001d73": "Añadir un proveedor de 1Password",
   "bb3d45845cb2f870": "Personal",
+  "b4b54a00a24bcd07": "Pending request",
+  "ef5edd2b47698b04": "Waiting for your answer",
+  "ffa8fb0b937b12d6": "Waiting for your approval",
+  "6d9cc5dc17ec1e4c": "Plan ready for review",
   "bfea440b9c1f4c9d": "Guardar cambios",
   "8fce5b783b71ed3f": [
     "Las variables de proveedor de ",
@@ -19690,6 +19797,7 @@
   "9d6000103f37b142": "Actualizar asistente",
   "acd359d081f9b33f": "Instalar asistente",
   "cb1660ea32c16e1b": "Trabajando…",
+  "efbe226af5aa86e0": "Done, click to jump",
   "ce52da61e7bb0e7f": "Actualizar extensión",
   "1a0d358aa1047145": "Instalar extensión",
   "0c1f60d765cfddd3": "Activar extensión",
@@ -21399,7 +21507,7 @@
   "5d79960ab601b701": "Elegir atajo",
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
-  "18600b36873c0a35": "Inicio de T3 Code",
+  "9e9cf54808a7ff24": [["app"], " home"],
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22092,6 +22200,11 @@
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Vía",
   "b542cf2e60ab1a0a": "Restante",
+  "8be8d0d702f8fa89": "Model used",
+  "a16b0087e7e340d6": "AI credits",
+  "3616ae925a3778fb": "(partial)",
+  "6640837f7c33647f": "Input tokens",
+  "e1cac7d66b715d7d": "Output tokens",
   "d842db45f35ec58e": "Se restablece",
   "e686e0ac1986b577": "Ritmo uniforme",
   "9915572f1f5d2fac": ["Debería quedar un ", ["timeLeft"], "% a estas alturas"],
@@ -23027,6 +23140,7 @@
   "97f8c83ea826b655": "No se pudo desfijar el entorno",
   "fd9d8d170c75cbb5": "Error al fijar el entorno.",
   "4836930a469c8a9c": "Error al desfijar el entorno.",
+  "53f9c8e2d790a3a5": "Work",
   "70cf445fcddd0a13": "Desfijar",
   "a0264063c718257f": "Fijar",
   "3f48a92617b7e6ce": "Fijados",

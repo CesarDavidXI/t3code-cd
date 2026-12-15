@@ -84,6 +84,8 @@ import * as DesktopWindow from "./window/DesktopWindow.ts";
 import * as DesktopWslBackend from "./wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./wsl/DesktopWslEnvironment.ts";
 import * as DesktopWslServerTree from "./wsl/DesktopWslServerTree.ts";
+import * as IslandHttpBridge from "./island/IslandHttpBridge.ts";
+import * as IslandWindow from "./island/IslandWindow.ts";
 
 if (process.argv.includes("--version")) {
   try {
@@ -162,6 +164,8 @@ const layerDesktopFoundation = Layer.mergeAll(
   DesktopObservability.layer,
   DesktopRendererHistory.layer,
   AppleSpeech.layer,
+  IslandHttpBridge.layer,
+  IslandWindow.layer,
 ).pipe(Layer.provideMerge(layerDesktopEnvironment));
 
 const layerDesktopSsh = layerDesktopSshEnvironment.pipe(

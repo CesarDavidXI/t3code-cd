@@ -895,6 +895,12 @@ function useSidebarLookups() {
   const environmentLabelById = new Map(
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
+  const profileByEnvironmentId = new Map(
+    [...serverConfigs].map(([environmentId, config]) => [
+      environmentId,
+      config?.environment?.profile,
+    ]),
+  );
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
@@ -928,6 +934,7 @@ function useSidebarLookups() {
     serverConfigs,
     projectGroups,
     environmentLabelById,
+    profileByEnvironmentId,
     providerEntriesByEnvironment,
     projectByKey,
     projectDisplayNameByKey,
@@ -988,6 +995,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     projectGroups,
     environmentLabelById,
+    profileByEnvironmentId,
     providerEntriesByEnvironment,
     projectByKey,
     projectDisplayNameByKey,
@@ -3631,6 +3639,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   showProjectEnvironments={showProjectEnvironments}
                   primaryEnvironmentId={primaryEnvironmentId}
                   environmentMachineById={environmentMachineById}
+                  profileByEnvironmentId={profileByEnvironmentId}
                   keybindings={keybindings}
                   onSetProjectScopeKeys={setProjectScopeKeys}
                   onToggleProjectScopeKey={toggleProjectScopeKey}

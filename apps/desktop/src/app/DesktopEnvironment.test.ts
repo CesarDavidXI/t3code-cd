@@ -72,4 +72,41 @@ describe("DesktopEnvironment", () => {
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
     }),
   );
+
+  it.effect("isolates the work profile's state, identity, and branding", () =>
+    Effect.gen(function* () {
+      const personal = yield* makeEnvironment();
+      const work = yield* makeEnvironment({}, { T3CODE_PROFILE: "work" });
+
+      assert.equal(personal.displayName, "C3 Code");
+      assert.equal(personal.appUserModelId, "com.t3tools.c3code");
+      assert.equal(personal.baseDir, "/Users/alice/.t3");
+      assert.equal(work.profile, "work");
+      assert.equal(work.displayName, "C3 Code (Work)");
+      assert.equal(work.branding.profile, "work");
+      assert.equal(work.appUserModelId, "com.t3tools.c3code.work");
+      assert.equal(work.baseDir, "/Users/alice/.t3-work");
+      assert.equal(work.stateDir, "/Users/alice/.t3-work/userdata");
+      assert.equal(work.activeProfileFileName, "t3code-active-profile");
+    }),
+  );
+
+  it.effect("strips OTLP export endpoints on the work profile", () =>
+    Effect.gen(function* () {
+      const work = yield* makeEnvironment(
+        {},
+        {
+          T3CODE_PROFILE: "work",
+          T3CODE_OTLP_TRACES_URL: "https://collector:4318/v1/traces",
+          T3CODE_OTLP_METRICS_URL: "https://collector:4318/v1/metrics",
+          T3CODE_OTLP_LOGS_URL: "https://collector:4318/v1/logs",
+        },
+      );
+
+      assert.equal(work.otlpTracesUrl._tag, "None");
+      assert.equal(work.otlpMetricsUrl._tag, "None");
+      assert.equal(work.otlpLogsUrl._tag, "None");
+      assert.equal(work.otlpHeaders._tag, "None");
+    }),
+  );
 });

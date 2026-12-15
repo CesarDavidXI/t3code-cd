@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Tests create real host executable fixtures.
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -13,6 +15,9 @@ import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEve
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { AcpRegistrySettings } from "../settings.ts";
 import { describe, expect, it } from "@effect/vitest";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -24,6 +29,8 @@ import * as Stream from "effect/Stream";
 
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpRegistrySupport from "./AcpRegistrySupport.ts";
+import { copilotAuthLauncher } from "./copilotAuth.ts";
+import { readCopilotAssistantUsage, resolveCopilotNativeBinary } from "./copilotAcp.ts";
 import {
   AcpRegistryDriver,
   applyAcpRegistryLiveConfiguration,
@@ -32,7 +39,11 @@ import {
   isAcpRegistryCacheValid,
   updateAcpRegistryEnrichmentCache,
 } from "./driver.ts";
-import { normalizeAcpRegistryLiveConfiguration } from "./probe.ts";
+import {
+  acpRegistryProbeResult,
+  normalizeAcpRegistryAuthMethods,
+  normalizeAcpRegistryLiveConfiguration,
+} from "./probe.ts";
 
 const decodeSettings = Schema.decodeSync(AcpRegistrySettings);
 const identity = {
@@ -99,7 +110,116 @@ function providerWithModels(
   });
 }
 
+describe("Copilot assistant usage", () => {
+  it("records the routed model and exact credit units for Auto", () => {
+    expect(
+      readCopilotAssistantUsage({
+        model: "auto",
+        responseModel: "mai-code-2-flash",
+        inputTokens: 15,
+        outputTokens: 3,
+        cacheReadTokens: 0,
+        aiCreditsStatus: "complete",
+        copilotUsage: { totalNanoAiu: 13904100 },
+      }),
+    ).toEqual({
+      model: "mai-code-2-flash",
+      tokens: { totalTokens: 18, inputTokens: 15, outputTokens: 3, cachedReadTokens: 0 },
+      credits: { nanoCredits: 13904100, status: "complete" },
+    });
+    expect(readCopilotAssistantUsage({ cost: 1 })).toEqual({});
+  });
+});
+
+describe("Copilot authentication launcher", () => {
+  it("uses the supplied platform when resolving a cmd launcher", () => {
+    const spawn = { command: "C:\\tools\\copilot.cmd", args: ["--acp"], env: {} };
+    expect(copilotAuthLauncher(spawn, "linux")).toMatchObject({
+      command: spawn.command,
+      args: [],
+    });
+    expect(copilotAuthLauncher(spawn, "win32")).toMatchObject({
+      command: process.env.ComSpec ?? "cmd.exe",
+      env: { T3_COPILOT_AUTH_LAUNCHER: `"${spawn.command}"` },
+    });
+  });
+
+  it("unwraps a Windows Copilot cmd launcher only when the native binary exists", () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-copilot-native-"));
+    try {
+      const command = NodePath.join(root, "copilot.cmd");
+      const nativeBinary = NodePath.join(
+        root,
+        "node_modules",
+        "@github",
+        "copilot",
+        "node_modules",
+        "@github",
+        "copilot-win32-x64",
+        "copilot.exe",
+      );
+      NodeFS.mkdirSync(NodePath.dirname(nativeBinary), { recursive: true });
+      NodeFS.writeFileSync(nativeBinary, "");
+      expect(resolveCopilotNativeBinary(command, "win32", "x64")).toBe(nativeBinary);
+
+      NodeFS.rmSync(nativeBinary);
+      expect(resolveCopilotNativeBinary(command, "win32", "x64")).toBe(command);
+      expect(resolveCopilotNativeBinary(command, "linux", "x64")).toBe(command);
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("acpRegistrySnapshotReadiness", () => {
+  it("offers ACP terminal login and reports the verified Copilot account", () => {
+    const authMethods = [
+      {
+        id: "copilot-login",
+        name: "Log in with Copilot CLI",
+        _meta: { "terminal-auth": { command: "untrusted", args: ["login"] } },
+      },
+    ];
+    const probe = acpRegistryProbeResult(
+      identity.instanceId,
+      {
+        sessionId: "test-session",
+        initializeResult: { protocolVersion: 1, authMethods },
+        sessionSetupResult: {},
+        modelConfigId: undefined,
+      },
+      null,
+      { copilot: true, command: "/usr/bin/copilot", args: ["--acp"] },
+    );
+    expect(probe.authMethods).toMatchObject([
+      { id: "copilot-login", type: "terminal", command: "/usr/bin/copilot login" },
+    ]);
+    expect(normalizeAcpRegistryAuthMethods(authMethods)[0]?.type).toBe("agent");
+    const snapshot = buildCheckedAcpRegistrySnapshot({
+      ...identity,
+      settings: decodeSettings({ agentId: "github-copilot-cli" }),
+      checkedAt: "2026-08-13T10:00:00.000Z",
+      inspection: {
+        status: "ready",
+        agentId: "github-copilot-cli",
+        version: "1.0.117",
+        distribution: "npx",
+      },
+      probe: {
+        probe,
+        auth: { status: "authenticated", account: "octocat (github.com)", type: "gh-cli" },
+        slashCommands: [],
+        skills: [],
+      },
+    });
+    expect(snapshot.auth).toMatchObject({
+      status: "authenticated",
+      account: "octocat (github.com)",
+      canLogout: false,
+    });
+    expect(snapshot.setup?.canAuthenticate).toBe(true);
+  });
+
   it("keeps authentication unknown when an agent permits a discovery session before sign-in", () => {
     const snapshot = buildCheckedAcpRegistrySnapshot({
       ...identity,

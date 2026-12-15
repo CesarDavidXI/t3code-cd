@@ -34,6 +34,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as PlatformError from "effect/PlatformError";
+import { resolveCopilotNativeBinary } from "./copilotAcp.ts";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
@@ -2265,7 +2266,7 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
       agent,
       distribution: distribution.kind,
       spawn: {
-        command,
+        command: resolveCopilotNativeBinary(command, platform, architecture),
         args,
         cwd,
         env: spawnEnvironment,
@@ -2301,7 +2302,7 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
         return {
           distribution: "local",
           spawn: {
-            command: absoluteCommand,
+            command: resolveCopilotNativeBinary(absoluteCommand, platform, architecture),
             args: settings.commandArgs,
             cwd,
             env,

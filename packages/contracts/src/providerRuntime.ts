@@ -62,6 +62,12 @@ const TurnTokenUsageCommonFields = {
   hasSubagents: Schema.Boolean,
   // Native model ids the provider reported for the main agent's work. Absent means unknown.
   models: Schema.optional(Schema.Array(TrimmedNonEmptyStringSchema)),
+  aiCredits: Schema.optional(
+    Schema.Struct({
+      nanoCredits: NonNegativeInt,
+      status: Schema.Literals(["complete", "partial"]),
+    }),
+  ),
   // The provider ran a local command; its counters describe that result, not model work.
   localCommand: Schema.optional(Schema.Boolean),
   // Provider-ledger counts beyond the main agent, such as native subagents and compaction.

@@ -4658,6 +4658,7 @@
   "1436d705d1050f37": "changed the state",
   "1076a1951e6b3b7a": "Writing to this tracker needs the source-control write scope.",
   "926484cbb3c88023": "This issue is outside every project's own scope, so it is read-only here.",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "Not known yet whether it is linked",
   "e4a5c813644623b8": "Already linked",
   "925784e5630d12ab": "This app is not connected to it",
@@ -4725,6 +4726,7 @@
   "c3ebf54d06929c29": [["label"], " Off"],
   "b1b6544a2908aef6": "Issues",
   "883cb1fd1467ce6f": "Usage",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     "Using ",
     ["names"],
@@ -7920,7 +7922,13 @@
   "82aeb2358dc16045": ["Waiting on ", ["groups"]],
   "1bd9dfcadea4c554": ["Running ", ["groups"]],
   "5caab9cd43475707": ["Waiting on you · ", ["kind"]],
-  "ece450a743ee54dc": ["Waiting on you · ", { "i": 1, "v": "v" }],
+  "ece450a743ee54dc": [
+    "Waiting on you · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3e1325a7c4923f84": "Needs you",
   "94d9357656f20c22": ["Waiting on you · ", ["tasks"]],
   "d0a56145cb89b208": "Waiting on a subagent",
@@ -10888,6 +10896,7 @@
   "a1a79b14515e8dba": "Could not load this video. Check the connection and try again.",
   "df9802dc2391f80d": "Could not open video",
   "1f38fd1449f594cc": "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
+  "2713e2918ae87fcc": "Work",
   "25d449961765212f": "Failed to read notification permissions.",
   "e2609c7786505d7f": "Failed to request notification permissions.",
   "6a23e2b2e563f467": "Agent alerts",
@@ -12201,6 +12210,8 @@
   "66f7a4348b77956c": "Duration amount",
   "409315b93a11c682": "Duration unit",
   "5b5b588ee3da3387": "Cancel custom snooze",
+  "35ab39d78655da89": ["Choose Work environment, ", ["label"], ", Offline"],
+  "68c34e9d477ec4ae": ["Choose Work environment, ", ["label"], ", Connected"],
   "0ced932c4cb4e668": ["Choose environment, ", ["label"], ", Offline"],
   "bfb9a8421ee70d25": ["Choose environment, ", ["label"], ", Connected"],
   "df5fdc7a4d8c2be3": [
@@ -12376,6 +12387,7 @@
     }
   ],
   "bfa67bf6b0dd1bdf": "Switching branch...",
+  "b5b60de7c08572b7": [["environment"], " (Work)"],
   "2bc2042ad0d9099f": "Attached thread unavailable",
   "e0739762afd0b0ff": [
     "\"",
@@ -12749,6 +12761,8 @@
   "3156e97be5954f86": "Current worktree",
   "f7f2709e6c390635": "Could not switch machine",
   "432b9348e3be0d06": "The server could not prepare triage.",
+  "a1c9b30ef35ab56e": [["environment"], ", Work profile, ", ["status"]],
+  "3fc501e3fd773481": [["environment"], ", ", ["status"]],
   "d709f5b9ca38b7d9": "Sending…",
   "55122b5dbc32e6d1": "Provider discovery failed.",
   "346e42415ac6d374": "Earlier output not shown",
@@ -13405,7 +13419,14 @@
   "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
   "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
   "47cd1f3aafc890ef": [
-    ["count", "plural", { "one": [["shown"], " thread"], "other": [["shown"], " threads"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " thread"],
+        "other": [["shown"], " threads"]
+      }
+    ]
   ],
   "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
   "3e9a8eef15d24479": "Shows the group's threads.",

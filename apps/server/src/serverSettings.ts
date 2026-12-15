@@ -49,6 +49,8 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { isWorkProfileEnvironment } from "@t3tools/shared/otelEnvironment";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
 import * as ServerConfig from "./config.ts";
@@ -487,6 +489,18 @@ const PersistedServerSettings = Schema.Struct({
 const decodeSettingsFileJsonExit = Schema.decodeUnknownExit(fromLenientJson(Schema.Unknown));
 const decodePersistedServerSettingsExit = Schema.decodeUnknownExit(PersistedServerSettings);
 
+const applyWorkProfileLocks = (
+  settings: ServerSettings,
+  env: Readonly<Record<string, string | undefined>>,
+): ServerSettings =>
+  isWorkProfileEnvironment(env)
+    ? {
+        ...settings,
+        agentFeedback: { mode: "off" },
+        observability: DEFAULT_SERVER_SETTINGS.observability,
+      }
+    : settings;
+
 /**
  * The settings on disk with the managed policy laid over them, read without the service: no
  * database, no write, no legacy migration. A missing or unreadable file reads as the defaults.
@@ -495,9 +509,13 @@ export const readServerSettingsFromDisk = Effect.gen(function* () {
   const { settingsPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const { settings: managed } = yield* ManagedPolicy.ManagedPolicy;
+  const hostEnvironment = yield* HostProcess.Environment;
   const raw = yield* fs.readFileString(settingsPath).pipe(Effect.option);
-  return managed.applyLocks(
-    Option.isNone(raw) ? managed.defaults : decodeSettingsFile(raw.value, managed).settings,
+  return applyWorkProfileLocks(
+    managed.applyLocks(
+      Option.isNone(raw) ? managed.defaults : decodeSettingsFile(raw.value, managed).settings,
+    ),
+    hostEnvironment,
   );
 }).pipe(Effect.withSpan("ServerSettings.readServerSettingsFromDisk"));
 
@@ -941,11 +959,15 @@ const make = Effect.gen(function* () {
     providers: managedProviders,
     summary: managedPolicy,
   } = yield* ManagedPolicy.ManagedPolicy;
+  const hostEnvironment = yield* HostProcess.Environment;
   // Locks are laid over every settings value that leaves this service, never persisted.
   const toEffective = (settings: ServerSettings) =>
-    resolveTextGenerationProvider(
-      managedProviders.applyLimits(managed.applyLocks(settings)),
-      managedProviders.isDriverAllowed,
+    applyWorkProfileLocks(
+      resolveTextGenerationProvider(
+        managedProviders.applyLimits(managed.applyLocks(settings)),
+        managedProviders.isDriverAllowed,
+      ),
+      hostEnvironment,
     );
   const writeSemaphore = yield* Semaphore.make(1);
   const cacheKey = "settings" as const;

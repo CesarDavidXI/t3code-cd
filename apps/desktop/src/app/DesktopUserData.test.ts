@@ -41,6 +41,29 @@ it.effect.each(["t3code", "T3 Code (Alpha)"])(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect(
+  "gives the work profile a clean C3 Code directory without copying stock Local State",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "c3-work-profile-" });
+      const legacySource = path.join(directory, "T3 Code (Alpha)");
+      yield* fs.makeDirectory(legacySource, { recursive: true });
+      yield* fs.writeFileString(path.join(legacySource, "Local State"), '{"os_crypt":{}}');
+
+      const resolved = yield* resolveUserDataPath({
+        appDataDirectory: directory,
+        isDevelopment: false,
+        platform: "win32",
+        profile: "work",
+      });
+
+      assert.equal(resolved, path.join(directory, "t3code-work"));
+      assert.isFalse(yield* fs.exists(path.join(directory, "t3code-work", "Local State")));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 const gpuCacheDirectories = [
   "GPUCache",
   "GrShaderCache",

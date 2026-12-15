@@ -262,6 +262,7 @@
   "1436d705d1050f37": "zmienił stan",
   "1076a1951e6b3b7a": "Zapisywanie w tym trackerze wymaga zakresu zapisu do kontroli wersji.",
   "926484cbb3c88023": "To zgłoszenie wykracza poza zakres każdego projektu, więc tutaj jest tylko do odczytu.",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "Jeszcze nie wiadomo, czy jest powiązane",
   "e4a5c813644623b8": "Już powiązane",
   "925784e5630d12ab": "Ta aplikacja nie jest z nią połączona",
@@ -336,6 +337,7 @@
   "b6bcd5a674924f68": "Pull requesty",
   "b1b6544a2908aef6": "Zgłoszenia",
   "883cb1fd1467ce6f": "Użycie",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     "Używanie ",
     ["names"],
@@ -7419,6 +7421,9 @@
   "5fc39e81d8249875": "Środowiska",
   "a20baba0c6f9c47f": "Połącz środowisko",
   "5480cdeb9795f7a1": "Żadne połączone środowisko nie może dodać projektu",
+  "7ed02d057733f872": "Switch to Work profile",
+  "ec1e49854c0fa1a7": "Switch to Personal profile",
+  "676207a52ccd087d": "Toggle Dynamic Island",
   "abd95723403df0ca": ["Nowy wątek w ", ["project"]],
   "7ad1ff3a368cfe88": "Nowy wątek w...",
   "571ffaa4bc0b1432": "Nowy wątek bez projektu",
@@ -8210,7 +8215,9 @@
   "6958c12e7c5bf16f": "Ponów",
   "2722434ea4c58f16": "Nie udało się ponowić klonowania",
   "006696ad3b4cd3fd": "Usuń projekt",
+  "46622b99664fb0fe": ["Also on ", ["labels"], ", including Work"],
   "f09f5d0ff34c855e": ["Również na ", ["labels"]],
+  "61d88c2650590ba5": ["On ", ["labels"], ", including Work"],
   "b288326dbc315f0e": ["Na ", ["labels"]],
   "e201f553d62bbf4f": ["Odepnij ", ["name"]],
   "6f912b1f808787d4": ["Przypnij ", ["name"]],
@@ -9280,7 +9287,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9289,7 +9300,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9298,7 +9313,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9307,7 +9326,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -9619,6 +9642,7 @@
   ],
   "536d19946cd9f550": "Bieżące tytuły już pasują do tych wątków.",
   "086b6cef06dbbd41": "Te tytuły już pasują do swoich wątków.",
+  "2713e2918ae87fcc": "Work",
   "5bbacca51fb6de81": ["Nie udało się przygotować środowiska SSH: ", ["message"]],
   "7961921fa0027283": "Środowisko SSH nie wydało poświadczenia parowania.",
   "5f186df546f1f73c": [
@@ -12378,6 +12402,22 @@
   "65f3b974446a77d7": "Skopiuj link",
   "46f3ce2313cc1fbf": "Powiąż z wątkiem",
   "3891abbe6d922b98": "Odwiąż od wątku",
+  "6c5d5a841c35880c": "The standby environment is unreachable. Reconnect it and try again.",
+  "81d8e6fe752b6dd5": [
+    ["details"],
+    " Check the failover state and environment connection, then try again."
+  ],
+  "c721f6302efc0cf6": "Could not enroll thread for failover",
+  "9a7fd4f66199f7a8": "Could not disable auto-hotswap",
+  "1c64a0d739781d79": "Could not mark source fenced",
+  "099ba05adf526e74": "Could not promote standby",
+  "8fa8ca499fd01437": "Could not hand back thread",
+  "0632897fddd4cf64": "Thread failover",
+  "2fb40f7354a5b6ba": "Failover",
+  "b6f8eba998197111": ["Standby: ", ["environment"]],
+  "aa960d91f7887dcc": ["Failover status: ", ["status"]],
+  "328e9f52fd7c31dd": "Loading failover status…",
+  "3385957f317622d0": "Failover status could not be loaded",
   "7e82ef7092c343b4": "(gość)",
   "c1a07f59c7c5db2e": "Ponów albo usuń nieudane przesyłania przed zapisaniem.",
   "bd992b8d589981a8": "Nadzorowany",
@@ -14734,7 +14774,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16580,7 +16630,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17202,6 +17259,10 @@
   "1c8dbd99150e8f2e": "Przywróć domyślną szerokość podglądu HTML",
   "42f01328ce4aba60": "Szerokość podglądu HTML",
   "c940675f5257fa3a": "Dopasuj do czatu (domyślnie)",
+  "063404cd5a667474": "Profile",
+  "9d3a76c3bb6ca8f8": "Open or focus the selected profile in its own window.",
+  "b673518410a77ba3": "Dynamic Island",
+  "289550af3ae367fd": "Show a compact floating status bar at the top of the screen for profiles, running agents, and quotas.",
   "00364d9cedf7c909": "Pokazuj poziom rozumowania w edytorze jako jego nazwę, na przykład Wysoki, albo jako paski.",
   "8945d4f46f6f548f": "Przywróć domyślne wyświetlanie poziomu rozumowania",
   "ed11c79aa6b8865d": "Wyświetlanie poziomu rozumowania",
@@ -17355,7 +17416,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -18439,6 +18505,12 @@
       }
     ]
   ],
+  "fbc5e532047dfd28": "Work profile",
+  "a6454c03ffe26c2d": [
+    ["label"],
+    ", Work profile, on your T3 Connect account, not added to this app. ",
+    ["status"]
+  ],
   "63227b6956602b1e": [
     ["label"],
     ", na Twoim koncie T3 Connect, niedodany do tej aplikacji. ",
@@ -19023,6 +19095,7 @@
   "03ce9bea5f88ddbd": "Ta aplikacja nie może potwierdzić, że to jeden z Twoich komputerów. Wklejany kod parowania jest tam wysyłany.",
   "30b696434167411f": "Powiązany",
   "80bbda74ee500b82": "Komputer",
+  "2a73830ff9a075b3": "Different profile",
   "613383a88d730855": "Powiąż kilka środowisk",
   "5b94e4df777b5267": ["Powiąż kilka komputerów z ", ["source"]],
   "7a06c344a44a1337": "Odznacz wszystko",
@@ -19151,6 +19224,7 @@
   "135dc50eb50cd920": "Nie udało się zapomnieć powiązania",
   "130e51beb6cf5aad": "Powiąż środowisko",
   "122c3e355699e69d": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego środowiska, gdzie można to unieważnić.",
+  "9c1fbea76e3b18f6": "Environments with different profiles cannot be linked.",
   "dc9a0b68d101e904": "Już powiązane. Ponowne powiązanie odnawia go z wybranym dostępem.",
   "9920fdb274a59504": "Preferuj",
   "ca272a649715dd4d": "Normalnie",
@@ -19550,6 +19624,7 @@
       "i": 1
     }
   ],
+  "76d4b51d0433f30e": "Change the provider’s environment token to use a different account.",
   "f507d41f66760d83": "Domyślne dostawcy",
   "366e370da9d8b04c": "Otwórz przeglądarkę",
   "50c877d9fa8db3ec": "Skopiuj link logowania",
@@ -19610,6 +19685,24 @@
   "edf15df3ca3a5494": ["Usuń instancję ", ["instanceId"]],
   "6b841ed86e53896b": "Sterownik",
   "2ae162803828606a": "Status",
+  "203f737bfbb56191": ["Generation ", ["generation"]],
+  "efe1b528b52988b6": ["Last snapshot hash: ", ["hash"]],
+  "1c3a8787ddf5c816": ["Lease expires: ", ["timestamp"]],
+  "9aa7b3095a7e475e": "Only mark the source fenced after it has been stopped.",
+  "e17fdb94031c3a94": "Mark source fenced",
+  "76aba13282b8e9b9": "Promote standby",
+  "ed4788b17be8a963": "Hand back to source",
+  "30cb8b72260746a0": "Disable auto-hotswap",
+  "cd94e0dce6c24806": "No connected same-profile linked environments with projects are available.",
+  "b64580353440b7ce": "Standby environment",
+  "5f373b95acbc4eff": "Choose an environment",
+  "9c6c0983ae8aee1d": "Standby project",
+  "a59097f5dc3a5b35": "Enroll thread",
+  "6cdde9b0c50dcab0": "Off",
+  "f85d87ef9268d0f5": "Active on source",
+  "b8e4fbaa37a9a5cc": "Source fenced",
+  "9fdeef9f7e093caf": "Promoted on standby",
+  "99c137ad0761c5e8": "Handback pending",
   "c2beebce85252a36": "Nazwa wyświetlana",
   "502e1de56ce98af5": "Etykieta instancji",
   "9cd256a649ccf009": "Dostęp do użycia",
@@ -20359,6 +20452,10 @@
   "96f46fc6fb6f61f4": ["Edytuj ", ["label"]],
   "a6163bffd6001d73": "Dodaj dostawcę 1Password",
   "bb3d45845cb2f870": "Osobiste",
+  "b4b54a00a24bcd07": "Pending request",
+  "ef5edd2b47698b04": "Waiting for your answer",
+  "ffa8fb0b937b12d6": "Waiting for your approval",
+  "6d9cc5dc17ec1e4c": "Plan ready for review",
   "bfea440b9c1f4c9d": "Zapisz zmiany",
   "8fce5b783b71ed3f": [
     "Zmienne dostawcy w ",
@@ -21179,6 +21276,7 @@
   "9d6000103f37b142": "Zaktualizuj pomocnika",
   "acd359d081f9b33f": "Zainstaluj pomocnika",
   "cb1660ea32c16e1b": "Działanie…",
+  "efbe226af5aa86e0": "Done, click to jump",
   "ce52da61e7bb0e7f": "Zaktualizuj rozszerzenie",
   "1a0d358aa1047145": "Zainstaluj rozszerzenie",
   "0c1f60d765cfddd3": "Włącz rozszerzenie",
@@ -22970,7 +23068,7 @@
   "5d79960ab601b701": "Wybierz skrót",
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
-  "18600b36873c0a35": "Strona główna T3 Code",
+  "9e9cf54808a7ff24": [["app"], " home"],
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -23778,6 +23876,11 @@
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Przez",
   "b542cf2e60ab1a0a": "Zostało",
+  "8be8d0d702f8fa89": "Model used",
+  "a16b0087e7e340d6": "AI credits",
+  "3616ae925a3778fb": "(partial)",
+  "6640837f7c33647f": "Input tokens",
+  "e1cac7d66b715d7d": "Output tokens",
   "d842db45f35ec58e": "Resetuje się",
   "e686e0ac1986b577": "Równe tempo",
   "9915572f1f5d2fac": ["Do tej pory zostało ", ["timeLeft"], "%"],
@@ -24715,6 +24818,7 @@
   "97f8c83ea826b655": "Nie udało się odpiąć środowiska",
   "fd9d8d170c75cbb5": "Przypinanie środowiska nie powiodło się.",
   "4836930a469c8a9c": "Odpinanie środowiska nie powiodło się.",
+  "53f9c8e2d790a3a5": "Work",
   "70cf445fcddd0a13": "Odepnij",
   "a0264063c718257f": "Przypnij",
   "3f48a92617b7e6ce": "Przypięte",

@@ -1,6 +1,7 @@
 import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
+import * as NodeOS from "node:os";
 import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestInclude, cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
@@ -289,7 +290,13 @@ export default defineConfig({
   test: {
     environment: "node",
     // Fixture subprocesses must not inherit the outer task runner’s cache policy.
-    env: { VP_REMOTE_CACHE: "off", VP_REMOTE_CACHE_URL: "", T3_CACHED_TEST_INCLUDE: "" },
+    // Tests must not read or write the real shared quota snapshots.
+    env: {
+      VP_REMOTE_CACHE: "off",
+      VP_REMOTE_CACHE_URL: "",
+      T3_CACHED_TEST_INCLUDE: "",
+      DEVSPACE_QUOTA_DIR: `${NodeOS.tmpdir()}/t3-vitest-quota`,
+    },
     include: cachedInclude ?? ["**/*.{test,spec,story}.?(c|m)[jt]s?(x)"],
     exclude: TEST_EXCLUDE,
     hookTimeout: 60_000,

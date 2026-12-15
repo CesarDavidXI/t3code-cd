@@ -120,6 +120,14 @@ import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+import * as FailoverAuthority from "./failover/FailoverAuthority.ts";
+import * as FailoverCoordinator from "./failover/FailoverCoordinator.ts";
+import * as FailoverPeerClient from "./failover/FailoverPeerClient.ts";
+import * as FailoverRecoveryGuard from "./failover/FailoverRecoveryGuard.ts";
+import * as FailoverRuntimeWiring from "./failover/FailoverRuntimeWiring.ts";
+import * as FailoverSnapshotSync from "./failover/FailoverSnapshotSync.ts";
+import * as FailoverSourceRuntime from "./failover/FailoverSourceRuntime.ts";
+import * as FailoverStandbyWatchdog from "./failover/FailoverStandbyWatchdog.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
 import * as McpGateway from "./mcp/McpGateway.ts";
@@ -268,6 +276,7 @@ import * as BackgroundCompactionService from "./orchestration-v2/BackgroundCompa
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as RunFinalizationService from "./orchestration-v2/RunFinalizationService.ts";
+import * as OpsDoorbell from "./orchestration-v2/OpsDoorbell.ts";
 import * as ProjectionMaintenance from "./orchestration-v2/ProjectionMaintenance.ts";
 import * as ProjectionStoreV2 from "./orchestration-v2/ProjectionStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -634,6 +643,28 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
 );
 
+const layerFailoverAuthority = FailoverAuthority.layer.pipe(
+  Layer.provide(layerServerEnvironment),
+  Layer.provideMerge(layerPersistence),
+);
+
+const layerFailoverPeerClient = FailoverPeerClient.layer.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provideMerge(PeerLinks.layer),
+);
+
+const layerFailoverRemoteAuthorityClient = FailoverRuntimeWiring.remoteAuthorityLayer.pipe(
+  Layer.provideMerge(layerFailoverPeerClient),
+);
+
+const layerFailoverSnapshotSync = FailoverSnapshotSync.layer.pipe(Layer.provide(VcsProcess.layer));
+
+const layerFailoverCoordinator = FailoverCoordinator.layer.pipe(
+  Layer.provideMerge(layerFailoverAuthority),
+  Layer.provideMerge(layerFailoverSnapshotSync),
+  Layer.provideMerge(layerPersistence),
+);
+
 const layerCloudManagedEndpointRuntime = Layer.mergeAll(
   layerRelayClient,
   CloudManagedEndpointRuntime.layer.pipe(
@@ -699,6 +730,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provide(layerTaskFolders),
   Layer.provide(layerScheduledTaskWebhookOrigin),
   Layer.provide(ProviderUsageAnalytics.layer),
+  Layer.provide(OpsDoorbell.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   Layer.provide(layerCheckpointStore),
   Layer.provide(layerGitWorkflow),
   Layer.provide(
@@ -708,6 +740,46 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
       Layer.provide(RuntimeLayer.layerProjectService),
     ),
   ),
+  Layer.provide(layerFailoverAuthority),
+  Layer.provide(
+    FailoverRecoveryGuard.layer.pipe(
+      Layer.provide(layerFailoverAuthority),
+      Layer.provide(layerFailoverPeerClient),
+      Layer.provide(layerServerEnvironment),
+      Layer.provideMerge(layerPersistence),
+    ),
+  ),
+);
+
+const layerFailoverBridges = Layer.merge(
+  FailoverRuntimeWiring.bridgesLayer,
+  layerFailoverRemoteAuthorityClient,
+).pipe(
+  Layer.provideMerge(layerFailoverPeerClient),
+  Layer.provideMerge(layerOrchestrationV2Runtime),
+);
+
+const layerFailoverSourceRuntime = FailoverSourceRuntime.layer.pipe(
+  Layer.provideMerge(layerFailoverBridges),
+  Layer.provideMerge(layerFailoverCoordinator),
+  Layer.provideMerge(layerFailoverSnapshotSync),
+  Layer.provide(layerServerEnvironment),
+  Layer.provideMerge(layerPersistence),
+);
+
+const layerFailoverStandbyWatchdog = FailoverStandbyWatchdog.layer.pipe(
+  Layer.provideMerge(layerFailoverBridges),
+  Layer.provideMerge(layerFailoverCoordinator),
+  Layer.provideMerge(layerFailoverAuthority),
+);
+
+const layerFailoverLoops = FailoverRuntimeWiring.backgroundLoopsLayer.pipe(
+  Layer.provideMerge(layerFailoverSourceRuntime),
+  Layer.provideMerge(layerFailoverStandbyWatchdog),
+);
+
+const layerFailoverRuntime = FailoverRuntimeWiring.rpcServicesLayer.pipe(
+  Layer.provideMerge(layerFailoverLoops),
 );
 
 const layerOrchestrationApplication = Layer.merge(
@@ -1001,7 +1073,11 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
-    Ws.layer,
+    ServerHttp.layerFailoverRoutes.pipe(
+      Layer.provide(layerFailoverRuntime),
+      Layer.provide(layerAuth),
+    ),
+    Ws.layer.pipe(Layer.provide(layerFailoverRuntime)),
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),
@@ -1464,6 +1540,7 @@ const layerMakeServer = Layer.unwrap(
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
       Layer.provide(Layer.succeed(HostProcess.InvokedAs, invokedAs)),
+      Layer.provide(layerFailoverSnapshotSync),
     );
   }),
 ).pipe(Layer.provide(ProcessRunner.layer));

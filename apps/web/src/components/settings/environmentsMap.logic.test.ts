@@ -341,6 +341,18 @@ describe("fleetLinkOffer", () => {
       ]),
     ).toMatchObject(["through-link", { addresses: ["https://vm.lan"], saved: true }]);
   });
+
+  it("does not offer links across known profiles", () => {
+    const graph = build([environment("personal"), environment("work", [], { profile: "work" })]);
+    expect(fleetLinkOffer(graph, node("personal"), node("work"))).toEqual({
+      kind: "unavailable",
+      reason: "different-profile",
+    });
+    expect(fleetLinkOffer(graph, node("work"), node("personal"))).toEqual({
+      kind: "unavailable",
+      reason: "different-profile",
+    });
+  });
 });
 
 describe("fleetLinkAction", () => {

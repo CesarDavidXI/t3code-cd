@@ -8,6 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { chromium, type Browser } from "playwright-core";
 
 // A snapshot from an older build on purpose: the packaged server must migrate it forward, as it
@@ -88,9 +89,13 @@ try {
       // main process on a keychain dialog. macOS keeps its Electron profile in the runner's HOME.
       env: {
         ...process.env,
+        ...(HostProcess.Platform.defaultValue() === "win32"
+          ? { APPDATA: NodePath.join(home, "AppData/Roaming") }
+          : {}),
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
         XDG_DATA_HOME: NodePath.join(home, ".local/share"),
         T3CODE_HOME: t3Home,
+        C3_ISLAND_DIR: NodePath.join(home, ".c3-island"),
         T3CODE_TELEMETRY_ENABLED: "false",
         T3CODE_DISABLE_AUTO_UPDATE: "true",
       },
@@ -103,8 +108,16 @@ try {
   step = "waiting for the first window";
   const context = browser.contexts()[0];
   if (!context) throw new Error("The app exposed no browser context over DevTools.");
-  const page =
-    context.pages()[0] ?? (await context.waitForEvent("page", { timeout: STEP_TIMEOUT_MS }));
+  const isMainAppPage = (candidate: { url(): string }) => !candidate.url().startsWith("data:");
+  const waitForMainAppPage = async () => {
+    const existing = context.pages().find(isMainAppPage);
+    if (existing) return existing;
+    while (true) {
+      const candidate = await context.waitForEvent("page", { timeout: STEP_TIMEOUT_MS });
+      if (isMainAppPage(candidate)) return candidate;
+    }
+  };
+  const page = await waitForMainAppPage();
   try {
     step = `finding "${THREAD_TITLE}" in the sidebar`;
     const thread = page.locator("li[data-thread-item]", { hasText: THREAD_TITLE });

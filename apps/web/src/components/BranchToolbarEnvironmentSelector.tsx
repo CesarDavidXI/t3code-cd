@@ -17,6 +17,7 @@ import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { ADD_TO_MACHINE_LABEL_CLASS, type EnvironmentOption } from "./BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
+import { WorkProfileBadge } from "./WorkProfileBadge";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
   Select,
@@ -93,9 +94,15 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           className="size-3 shrink-0"
         />
         <ComposerContextLabel>
-          <span dir={activeEnvironment ? textDirection(activeEnvironment.label) : undefined}>
+          <span
+            className="truncate"
+            dir={activeEnvironment ? textDirection(activeEnvironment.label) : undefined}
+          >
             {activeEnvironment?.label ?? gt`Run on`}
           </span>
+          {!autoEnvironmentLabel && activeEnvironment?.profile === "work" ? (
+            <WorkProfileBadge />
+          ) : null}
         </ComposerContextLabel>
       </span>
     );
@@ -148,9 +155,12 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           />
         )}
         <ComposerContextLabel>
-          <span dir={triggerLabel ? textDirection(triggerLabel) : undefined}>
+          <span className="truncate" dir={triggerLabel ? textDirection(triggerLabel) : undefined}>
             <SelectValue />
           </span>
+          {!autoEnvironmentLabel && activeEnvironment?.profile === "work" ? (
+            <WorkProfileBadge />
+          ) : null}
         </ComposerContextLabel>
       </SharedTooltipTrigger>
       <SelectPopup
@@ -204,6 +214,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
                     <span className="min-w-0 flex-1 truncate" dir={textDirection(env.label)}>
                       {env.label}
                     </span>
+                    {env.profile === "work" ? <WorkProfileBadge /> : null}
                     <ProjectPinButton
                       name={env.label}
                       pinned={env.pinned === true}

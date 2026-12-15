@@ -1,6 +1,11 @@
 export const PICK_FOLDER_CHANNEL = "desktop:pick-folder";
 export const TO_LOCAL_BACKEND_PATH_CHANNEL = "desktop:to-local-backend-path";
 export const SET_NOTIFICATION_BADGE_CHANNEL = "desktop:set-notification-badge";
+export const PUBLISH_ISLAND_STATUS_CHANNEL = "desktop:publish-island-status";
+export const GET_ISLAND_ENABLED_CHANNEL = "desktop:get-island-enabled";
+export const SET_ISLAND_ENABLED_CHANNEL = "desktop:set-island-enabled";
+export const TOGGLE_ISLAND_CHANNEL = "desktop:toggle-island";
+export const SWITCH_PROFILE_CHANNEL = "desktop:switch-profile";
 export const PICK_PROJECT_FAVICON_CHANNEL = "desktop:pick-project-favicon";
 export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
 export const SET_THEME_CHANNEL = "desktop:set-theme";

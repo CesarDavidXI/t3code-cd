@@ -108,7 +108,10 @@ import { useSecretSources } from "./SecretSourceInput";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
-import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import {
+  ProviderAccountIdentity,
+  ProviderAuthenticationSection,
+} from "./ProviderAuthenticationSection";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
 import { getProviderReinstallCommand } from "./providerStatus";
@@ -1489,6 +1492,11 @@ function ProviderInstanceRow({
             instanceId={instanceId}
             provider={liveProvider}
             readOnly={readOnly}
+          />
+        ) : mode === "editor" && liveProvider?.auth.account ? (
+          <SettingsRow
+            title={gt`Account`}
+            description={<ProviderAccountIdentity account={liveProvider.auth.account} />}
           />
         ) : mode === "editor" &&
           !readOnly &&

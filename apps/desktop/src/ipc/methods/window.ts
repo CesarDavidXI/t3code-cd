@@ -35,6 +35,7 @@ import * as DesktopLocalEnvironmentAuth from "../../backend/DesktopLocalEnvironm
 import * as DesktopClockFormat from "../../app/DesktopClockFormat.ts";
 import * as DesktopCustomFrontend from "../../app/DesktopCustomFrontend.ts";
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import { isWorkProfile } from "../../app/DesktopProfile.ts";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
@@ -139,6 +140,9 @@ export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.instal
   function* () {
     const ipc = yield* DesktopIpc.DesktopIpc;
     const env = yield* HostProcess.Environment;
+    const desktopEnvironment = yield* Effect.serviceOption(DesktopEnvironment.DesktopEnvironment);
+    const workProfileLocked =
+      Option.isSome(desktopEnvironment) && isWorkProfile(desktopEnvironment.value.profile);
     const policyAllows = yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
       Effect.map((found) => found?.document.limits?.telemetry !== false),
       Effect.orElseSucceed(() => false),
@@ -151,7 +155,11 @@ export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.instal
         handler: () =>
           shellEnvironment.discoveryFinished.pipe(
             Effect.map((known) =>
-              !policyAllows || !isRelayTracingEnabled(env) ? false : known ? true : null,
+              workProfileLocked || !policyAllows || !isRelayTracingEnabled(env)
+                ? false
+                : known
+                  ? true
+                  : null,
             ),
           ),
       }),

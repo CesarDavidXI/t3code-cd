@@ -21,6 +21,7 @@ import { Pressable, type TextLayoutEvent, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
+import { WorkProfileBadge } from "../../components/ui/WorkProfileBadge";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import type { MarkedText } from "@t3tools/client-runtime/errors";
@@ -219,6 +220,7 @@ function ConnectedCloudEnvironmentRow(props: {
       awaitingApproval={enabled && presentation?.connection.awaitingApproval === true}
       errorExpanded={props.errorExpanded}
       label={props.environment.environmentLabel}
+      profile={serverConfig?.environment.profile ?? lastDescriptor?.profile}
       machine={resolveEnvironmentMachineKind(
         serverConfig ?? (lastDescriptor === undefined ? null : { environment: lastDescriptor }),
       )}
@@ -263,6 +265,7 @@ function CloudEnvironmentRow(props: {
       connectionState={presentation.connectionState}
       errorExpanded={props.errorExpanded}
       label={props.environment.environment.label}
+      profile={props.environment.status?.descriptor?.profile}
       machine={resolveEnvironmentMachineKind(
         props.environment.status?.descriptor === undefined
           ? null
@@ -294,6 +297,7 @@ function CloudEnvironmentRowShell(props: {
   readonly disabled?: boolean;
   readonly errorExpanded: boolean;
   readonly label: string;
+  readonly profile?: ExecutionEnvironmentDescriptor["profile"];
   readonly machine: EnvironmentMachineKind;
   readonly onToggleError: () => void;
   readonly onValueChange: (enabled: boolean) => void;
@@ -379,6 +383,7 @@ function CloudEnvironmentRowShell(props: {
           >
             {props.label}
           </Text>
+          {props.profile === "work" ? <WorkProfileBadge /> : null}
         </View>
         {props.connectionError ? (
           <Text

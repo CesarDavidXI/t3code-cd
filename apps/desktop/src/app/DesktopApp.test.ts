@@ -80,6 +80,7 @@ import * as MacPermissions from "../permissions/MacPermissions.ts";
 import * as LoopbackTunnel from "../preview/LoopbackTunnel.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as AppleSpeech from "../speech/AppleSpeech.ts";
+import * as IslandWindow from "../island/IslandWindow.ts";
 
 interface StubbedDesktop {
   readonly localEnvironmentEnabled: boolean;
@@ -183,6 +184,12 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
             .record("window")
             .pipe(Effect.andThen(Deferred.succeed(stub.windowStarted, undefined))),
         } as unknown as DesktopWindow.DesktopWindow["Service"]),
+        Effect.provideService(IslandWindow.IslandWindow, {
+          start: () => Effect.void,
+          isEnabled: Effect.succeed(false),
+          setEnabled: (enabled) => Effect.succeed(enabled),
+          toggle: Effect.succeed(false),
+        }),
         Effect.provideService(DesktopBackendPool.DesktopBackendPool, {
           primary: Effect.succeed({
             start: stub.record("backend"),

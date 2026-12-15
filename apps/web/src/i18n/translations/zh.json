@@ -213,6 +213,7 @@
   "1436d705d1050f37": "更改了状态",
   "1076a1951e6b3b7a": "写入此跟踪器需要版本控制写入权限范围。",
   "926484cbb3c88023": "此 issue 不在任何项目自身的范围内，因此在这里为只读。",
+  "3ff64d61860fc01f": "Different profile",
   "9cc3c721b0c8d818": "尚不清楚是否已关联",
   "e4a5c813644623b8": "已关联",
   "925784e5630d12ab": "此应用未连接到该机器",
@@ -264,6 +265,7 @@
   "b6bcd5a674924f68": "PR",
   "b1b6544a2908aef6": "问题",
   "883cb1fd1467ce6f": "用量",
+  "1a74abc551c66204": "Sign in to GitHub Copilot CLI on the T3 hosting environment, then refresh provider status. VS Code sign-in is separate and isn't reused.",
   "a4656c0da1840e7b": [
     "使用 ",
     ["names"],
@@ -6062,6 +6064,9 @@
   "5fc39e81d8249875": "环境",
   "a20baba0c6f9c47f": "连接环境",
   "5480cdeb9795f7a1": "没有可添加项目的已连接环境",
+  "7ed02d057733f872": "Switch to Work profile",
+  "ec1e49854c0fa1a7": "Switch to Personal profile",
+  "676207a52ccd087d": "Toggle Dynamic Island",
   "abd95723403df0ca": ["在 ", ["project"], " 中新建会话"],
   "7ad1ff3a368cfe88": "在以下位置新建会话…",
   "571ffaa4bc0b1432": "不关联项目新建会话",
@@ -6810,7 +6815,9 @@
   "6958c12e7c5bf16f": "重试",
   "2722434ea4c58f16": "无法重试克隆",
   "006696ad3b4cd3fd": "移除项目",
+  "46622b99664fb0fe": ["Also on ", ["labels"], ", including Work"],
   "f09f5d0ff34c855e": ["也位于 ", ["labels"]],
+  "61d88c2650590ba5": ["On ", ["labels"], ", including Work"],
   "b288326dbc315f0e": ["位于 ", ["labels"]],
   "e201f553d62bbf4f": ["取消置顶 ", ["name"]],
   "6f912b1f808787d4": ["置顶 ", ["name"]],
@@ -7652,7 +7659,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ]
       }
@@ -7927,6 +7938,7 @@
   ],
   "536d19946cd9f550": "当前标题已适合这些会话。",
   "086b6cef06dbbd41": "这些标题已适合各自的会话。",
+  "2713e2918ae87fcc": "Work",
   "5bbacca51fb6de81": ["无法准备 SSH 环境：", ["message"]],
   "7961921fa0027283": "SSH 环境没有签发配对凭据。",
   "5f186df546f1f73c": ["该主机连接到的是另一台机器 ", ["label"], "。请将其作为单独的环境添加。"],
@@ -10459,6 +10471,22 @@
   "65f3b974446a77d7": "复制链接",
   "46f3ce2313cc1fbf": "关联到会话",
   "3891abbe6d922b98": "取消与会话的关联",
+  "6c5d5a841c35880c": "The standby environment is unreachable. Reconnect it and try again.",
+  "81d8e6fe752b6dd5": [
+    ["details"],
+    " Check the failover state and environment connection, then try again."
+  ],
+  "c721f6302efc0cf6": "Could not enroll thread for failover",
+  "9a7fd4f66199f7a8": "Could not disable auto-hotswap",
+  "1c64a0d739781d79": "Could not mark source fenced",
+  "099ba05adf526e74": "Could not promote standby",
+  "8fa8ca499fd01437": "Could not hand back thread",
+  "0632897fddd4cf64": "Thread failover",
+  "2fb40f7354a5b6ba": "Failover",
+  "b6f8eba998197111": ["Standby: ", ["environment"]],
+  "aa960d91f7887dcc": ["Failover status: ", ["status"]],
+  "328e9f52fd7c31dd": "Loading failover status…",
+  "3385957f317622d0": "Failover status could not be loaded",
   "7e82ef7092c343b4": "（访客）",
   "c1a07f59c7c5db2e": "保存前请重试或移除上传失败的附件。",
   "bd992b8d589981a8": "需审批",
@@ -12585,7 +12613,17 @@
   "ec4bf0bce12d6b9c": "正在关联…",
   "3e42814d5a07cf27": "关联",
   "2fa87a620c5db1e0": "关联 PR",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " 想要合并到 ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 想要合并到 ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "无法保存维护者权限",
   "0132728080519974": [
     "复制 ",
@@ -14133,7 +14171,14 @@
   "90084d8fffa782d8": "由你关联",
   "d7ed527e069220cf": "从本会话创建",
   "8f6d43742110dd63": "由智能体关联",
-  "a3d03da7c8b9912e": ["关联于", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "关联于",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "在堆叠中发现",
   "edd5611a96a67013": "已忽略",
   "3d6039f3e56f6448": "等待托管平台状态",
@@ -14159,8 +14204,24 @@
   "4b45e056cfaefaf6": "从会话中忽略",
   "5f029a6440de2840": "已关联项不可用",
   "f4c3f09d10b451b3": "此会话的环境不可用。",
-  "d2645d42c8609ac7": [["count", "plural", { "other": ["已关联 ", ["count"], " 个"] }]],
-  "5b244ccb8a5d771e": [["count", "plural", { "other": [["count"], " 个开放"] }]],
+  "d2645d42c8609ac7": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已关联 ", ["count"], " 个"]
+      }
+    ]
+  ],
+  "5b244ccb8a5d771e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个开放"]
+      }
+    ]
+  ],
   "106c1bf3308a8c33": "关注中：检查完成、有人评论或分支出现冲突时，智能体会被唤醒",
   "15a560968264b0ed": "打开",
   "a4e0e1e0bad3dcd8": "没有已关联的 PR",
@@ -14654,6 +14715,10 @@
   "1c8dbd99150e8f2e": "重置 HTML 预览宽度为默认值",
   "42f01328ce4aba60": "HTML 预览宽度",
   "c940675f5257fa3a": "与聊天一致（默认）",
+  "063404cd5a667474": "Profile",
+  "9d3a76c3bb6ca8f8": "Open or focus the selected profile in its own window.",
+  "b673518410a77ba3": "Dynamic Island",
+  "289550af3ae367fd": "Show a compact floating status bar at the top of the screen for profiles, running agents, and quotas.",
   "00364d9cedf7c909": "在输入框中用名称（如 High）或条形显示推理强度。",
   "8945d4f46f6f548f": "重置推理强度显示为默认值",
   "ed11c79aa6b8865d": "推理强度显示",
@@ -14800,7 +14865,15 @@
   "e05df18a60c4310e": "共享策略",
   "1a242d5421628927": "控制后台任务达到设定间隔后是否允许运行。",
   "77fdf9a4e5c0285d": "在后台刷新远程分支状态。",
-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "秒"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "提供方状态检查间隔",
   "bae66b38e31db722": "刷新提供方的可用状态、版本和认证状态。模型目录是否更新取决于“提供方更新检查”设置。",
   "4105164e21ea3baf": "主机电源监测",
@@ -15783,6 +15856,12 @@
       }
     ]
   ],
+  "fbc5e532047dfd28": "Work profile",
+  "a6454c03ffe26c2d": [
+    ["label"],
+    ", Work profile, on your T3 Connect account, not added to this app. ",
+    ["status"]
+  ],
   "63227b6956602b1e": [["label"], "，在你的 T3 Connect 账户中，尚未添加到此应用。", ["status"]],
   "386326d53cb75a3d": [["status"], "。关联未知"],
   "c2879fcb4586a015": ["将 ", ["label"], " 关联到另一台机器"],
@@ -16322,6 +16401,7 @@
   "03ce9bea5f88ddbd": "此应用无法确认它是你的机器之一。你粘贴的配对码会发送到那里。",
   "30b696434167411f": "已关联",
   "80bbda74ee500b82": "机器",
+  "2a73830ff9a075b3": "Different profile",
   "613383a88d730855": "关联多个环境",
   "5b94e4df777b5267": ["从 ", ["source"], " 链接多台机器"],
   "7a06c344a44a1337": "取消全选",
@@ -16426,6 +16506,7 @@
   "135dc50eb50cd920": "无法移除关联",
   "130e51beb6cf5aad": "关联环境",
   "122c3e355699e69d": "这里的智能体随后就能在该环境中启动会话、发送消息并等待结果。此连接将显示在该环境“共享与访问”的“已授权客户端”中，可在那里撤销。",
+  "9c1fbea76e3b18f6": "Environments with different profiles cannot be linked.",
   "dc9a0b68d101e904": "已关联。再次关联将使用你选择的访问权限续期。",
   "9920fdb274a59504": "优先",
   "ca272a649715dd4d": "普通",
@@ -16823,6 +16904,7 @@
       "i": 1
     }
   ],
+  "76d4b51d0433f30e": "Change the provider’s environment token to use a different account.",
   "f507d41f66760d83": "提供方默认",
   "366e370da9d8b04c": "打开浏览器",
   "50c877d9fa8db3ec": "复制登录链接",
@@ -16883,6 +16965,24 @@
   "edf15df3ca3a5494": ["删除实例 ", ["instanceId"]],
   "6b841ed86e53896b": "驱动",
   "2ae162803828606a": "状态",
+  "203f737bfbb56191": ["Generation ", ["generation"]],
+  "efe1b528b52988b6": ["Last snapshot hash: ", ["hash"]],
+  "1c3a8787ddf5c816": ["Lease expires: ", ["timestamp"]],
+  "9aa7b3095a7e475e": "Only mark the source fenced after it has been stopped.",
+  "e17fdb94031c3a94": "Mark source fenced",
+  "76aba13282b8e9b9": "Promote standby",
+  "ed4788b17be8a963": "Hand back to source",
+  "30cb8b72260746a0": "Disable auto-hotswap",
+  "cd94e0dce6c24806": "No connected same-profile linked environments with projects are available.",
+  "b64580353440b7ce": "Standby environment",
+  "5f373b95acbc4eff": "Choose an environment",
+  "9c6c0983ae8aee1d": "Standby project",
+  "a59097f5dc3a5b35": "Enroll thread",
+  "6cdde9b0c50dcab0": "Off",
+  "f85d87ef9268d0f5": "Active on source",
+  "b8e4fbaa37a9a5cc": "Source fenced",
+  "9fdeef9f7e093caf": "Promoted on standby",
+  "99c137ad0761c5e8": "Handback pending",
   "c2beebce85252a36": "显示名称",
   "502e1de56ce98af5": "实例标签",
   "9cd256a649ccf009": "用量访问",
@@ -17575,6 +17675,10 @@
   "96f46fc6fb6f61f4": ["编辑 ", ["label"]],
   "a6163bffd6001d73": "添加 1Password 提供方",
   "bb3d45845cb2f870": "个人",
+  "b4b54a00a24bcd07": "Pending request",
+  "ef5edd2b47698b04": "Waiting for your answer",
+  "ffa8fb0b937b12d6": "Waiting for your approval",
+  "6d9cc5dc17ec1e4c": "Plan ready for review",
   "bfea440b9c1f4c9d": "保存更改",
   "8fce5b783b71ed3f": [
     {
@@ -18380,6 +18484,7 @@
   "9d6000103f37b142": "更新辅助程序",
   "acd359d081f9b33f": "安装辅助程序",
   "cb1660ea32c16e1b": "处理中…",
+  "efbe226af5aa86e0": "Done, click to jump",
   "ce52da61e7bb0e7f": "更新扩展",
   "1a0d358aa1047145": "安装扩展",
   "0c1f60d765cfddd3": "启用扩展",
@@ -19994,7 +20099,7 @@
   "5d79960ab601b701": "选择快捷键",
   "2fbd421139ce3c29": "后退",
   "c4828c33d09ed09c": "前进",
-  "18600b36873c0a35": "T3 Code 首页",
+  "9e9cf54808a7ff24": [["app"], " home"],
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -20618,6 +20723,11 @@
   "21fbd82ecb2862c7": "套餐",
   "542b6cc324265cb6": "来源",
   "b542cf2e60ab1a0a": "剩余",
+  "8be8d0d702f8fa89": "Model used",
+  "a16b0087e7e340d6": "AI credits",
+  "3616ae925a3778fb": "(partial)",
+  "6640837f7c33647f": "Input tokens",
+  "e1cac7d66b715d7d": "Output tokens",
   "d842db45f35ec58e": "重置时间",
   "e686e0ac1986b577": "匀速进度",
   "9915572f1f5d2fac": ["此时应剩余 ", ["timeLeft"], "%"],
@@ -21476,6 +21586,7 @@
   "97f8c83ea826b655": "无法取消置顶环境",
   "fd9d8d170c75cbb5": "置顶环境失败。",
   "4836930a469c8a9c": "取消置顶环境失败。",
+  "53f9c8e2d790a3a5": "Work",
   "70cf445fcddd0a13": "取消置顶",
   "a0264063c718257f": "置顶",
   "3f48a92617b7e6ce": "已置顶",
@@ -21924,8 +22035,24 @@
   "f98a3eced4876b0c": "娱乐与生活",
   "99787fcc8906b220": "表情",
   "9f218771174cc38d": "字母图标",
-  "d181b3bad4079daa": [["count", "plural", { "other": ["已撰写 ", ["count"], " 份 T3 反馈"] }]],
-  "e7c9da1231bedb7a": [["count", "plural", { "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"] }]],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试撰写 ", ["count"], " 份 T3 反馈"]
+      }
+    ]
+  ],
   "99d5c1ebf7b55fa5": [
     [
       "status",
@@ -21940,8 +22067,24 @@
       }
     ]
   ],
-  "7691b8f075264bbf": [["count", "plural", { "other": ["已搜索 T3 工具 ", ["count"], " 次"] }]],
-  "8da6d26f2524bdc3": [["count", "plural", { "other": ["尝试搜索 T3 工具 ", ["count"], " 次"] }]],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试搜索 T3 工具 ", ["count"], " 次"]
+      }
+    ]
+  ],
   "0bbbf11cb77ddc50": [
     [
       "status",

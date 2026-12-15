@@ -272,6 +272,7 @@ export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabi
 
 export const ExecutionEnvironmentDescriptor = Schema.Struct({
   environmentId: EnvironmentId,
+  profile: Schema.optionalKey(Schema.Literals(["personal", "work"])),
   label: TrimmedNonEmptyString,
   platform: ExecutionEnvironmentPlatform,
   serverVersion: TrimmedNonEmptyString,
@@ -287,6 +288,13 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
   capabilities: ExecutionEnvironmentCapabilities,
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
+
+export function environmentProfilesMatch(
+  left: ExecutionEnvironmentDescriptor["profile"],
+  right: ExecutionEnvironmentDescriptor["profile"],
+): boolean {
+  return (left ?? "personal") === (right ?? "personal");
+}
 
 export const RepositoryIdentityLocator = Schema.Struct({
   source: Schema.Literal("git-remote"),

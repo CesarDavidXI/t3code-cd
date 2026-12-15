@@ -44,6 +44,7 @@ import * as Stream from "effect/Stream";
 
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as OpsDoorbell from "./OpsDoorbell.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -811,6 +812,7 @@ export const layer: Layer.Layer<
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
+    const opsDoorbell = yield* OpsDoorbell.OpsDoorbell;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1203,6 +1205,13 @@ export const layer: Layer.Layer<
           completedAt,
           childrenRunning: hasOpenSubagentProjection && cascadedSubagentEvents.length === 0,
         });
+        yield* opsDoorbell
+          .notify({
+            threadId: input.run.threadId,
+            runId: input.run.id,
+            status: input.terminal.status,
+          })
+          .pipe(Effect.forkIn(scope), Effect.asVoid);
         yield* input.refreshAfterTurn;
         return true;
       },

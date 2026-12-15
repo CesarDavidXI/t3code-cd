@@ -21,6 +21,7 @@ export class CloudPublicConfigMissingError extends Schema.TaggedError<CloudPubli
 export interface CloudPublicConfig {
   readonly clerkPublishableKey: string | null;
   readonly clerkJwtTemplate: string | null;
+  readonly clerkCliOAuthClientId: string | null;
   readonly relayUrl: string | null;
   readonly relayTracing: {
     readonly tracesUrl: string | null;
@@ -60,6 +61,9 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
   return {
     clerkPublishableKey,
     clerkJwtTemplate,
+    clerkCliOAuthClientId: trimNonEmpty(
+      import.meta.env.VITE_CLERK_CLI_OAUTH_CLIENT_ID as string | undefined,
+    ),
     relayUrl: normalizeSecureRelayUrl(relayUrl ?? ""),
     relayTracing: {
       tracesUrl: normalizeSecureUrl(

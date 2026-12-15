@@ -23,6 +23,7 @@ import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import { pickCustomFrontend } from "./DesktopFrontendPicker.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
+import * as IslandWindow from "../island/IslandWindow.ts";
 
 export class DesktopApplicationMenuActionError extends Schema.TaggedError<DesktopApplicationMenuActionError>()(
   "DesktopApplicationMenuActionError",
@@ -49,6 +50,7 @@ type DesktopApplicationMenuRuntimeServices =
   | ElectronShell.ElectronShell
   | DesktopEnvironment.DesktopEnvironment
   | ElectronWindow.ElectronWindow
+  | IslandWindow.IslandWindow
   | ElectronDialog.ElectronDialog;
 
 const { logInfo: logUpdaterInfo } = makeComponentLogger("desktop-updater");
@@ -207,6 +209,7 @@ export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const electronApp = yield* ElectronApp.ElectronApp;
   const clientSettings = yield* Effect.serviceOption(DesktopClientSettings.DesktopClientSettings);
+  const islandWindow = yield* IslandWindow.IslandWindow;
   const context = yield* Effect.context<DesktopApplicationMenuRuntimeServices>();
   const runPromise = Effect.runPromiseWith(context);
   const runFork = Effect.runForkWith(context);
@@ -263,6 +266,9 @@ export const make = Effect.gen(function* () {
     };
     const mainContentsClick = (command: DesktopWindow.MainWindowContentsCommand) => () => {
       runMenuEffect(command, runMainContentsCommand(command));
+    };
+    const toggleIslandClick = () => {
+      runMenuEffect("toggle-c3-dynamic-island", islandWindow.toggle.pipe(Effect.asVoid));
     };
     const template: Electron.MenuItemConstructorOptions[] = [];
 
@@ -441,6 +447,10 @@ export const make = Effect.gen(function* () {
             click: zoomClick("out"),
           },
           { type: "separator" },
+          {
+            label: m(msg("Toggle C3 Dynamic Island")),
+            click: toggleIslandClick,
+          },
           { role: "togglefullscreen", label: m(msg("Toggle Full Screen")) },
         ],
       },

@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Native executable discovery is a synchronous host-boundary lookup.
+
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as AcpSchema from "effect-acp/compat";
@@ -7,6 +9,50 @@ import type {
   AcpAdapterExtensionContext,
   AcpAdapterSubagentUpdate,
 } from "@t3tools/provider-acp/server/adapter";
+import type { AcpRegistrySettings } from "../settings.ts";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+export function resolveCopilotNativeBinary(
+  command: string,
+  platform: NodeJS.Platform,
+  architecture: NodeJS.Architecture,
+): string {
+  if (platform !== "win32" || !/copilot\.cmd$/i.test(command)) return command;
+  const nativeBinary = NodePath.join(
+    NodePath.dirname(command),
+    "node_modules",
+    "@github",
+    "copilot",
+    "node_modules",
+    "@github",
+    `copilot-win32-${architecture}`,
+    "copilot.exe",
+  );
+  return NodeFS.existsSync(nativeBinary) ? nativeBinary : command;
+}
+
+export function isCopilotAcpAgent(settings: AcpRegistrySettings): boolean {
+  return settings.source === "local"
+    ? /^copilot(\.exe|\.cmd)?$/i.test(settings.commandPath.split(/[\\/]/).pop() ?? "")
+    : settings.agentId === "github-copilot-cli";
+}
+
+export function isLegacyCopilotLogin(method: AcpSchema.AuthMethod): boolean {
+  const terminal = record(method._meta?.["terminal-auth"]);
+  return (
+    method.type === undefined &&
+    method.id === "copilot-login" &&
+    Array.isArray(terminal?.args) &&
+    terminal.args.length === 1 &&
+    terminal.args[0] === "login"
+  );
+}
+
+export function copilotLauncherArgs(args: ReadonlyArray<string>): ReadonlyArray<string> {
+  const acpFlag = args.indexOf("--acp");
+  return acpFlag < 0 ? [] : args.slice(0, acpFlag);
+}
 
 // The opt-in raw feed identifies each chunk by the preceding assistant.*_delta task call id.
 
@@ -24,6 +70,7 @@ export const copilotClientCapabilitiesMeta = {
       "session.compaction_complete",
       "assistant.turn_start",
       "assistant.idle",
+      "assistant.usage",
       "tool.execution_start",
     ],
   },
@@ -53,8 +100,53 @@ const CopilotSessionEvent = Schema.Struct({
   sessionId: Schema.String,
   type: Schema.String,
   agentId: Schema.optionalKey(Schema.String),
+  id: Schema.optionalKey(Schema.Unknown),
+  checkpoint: Schema.optionalKey(Schema.Unknown),
   data: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
+
+function nonNegativeCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+export function readCopilotAssistantUsage(data: Record<string, unknown>) {
+  const reportedModel = [data.responseModel, data.model].find(
+    (value): value is string => typeof value === "string" && value.trim() !== "",
+  );
+  const inputTokens = nonNegativeCount(data.inputTokens);
+  const outputTokens = nonNegativeCount(data.outputTokens);
+  const cachedReadTokens = nonNegativeCount(data.cacheReadTokens);
+  const cachedWriteTokens = nonNegativeCount(data.cacheWriteTokens);
+  const thoughtTokens = nonNegativeCount(data.reasoningTokens);
+  const billing = record(data.copilotUsage);
+  const nanoCredits = nonNegativeCount(billing?.totalNanoAiu);
+  return {
+    ...(reportedModel === undefined ? {} : { model: reportedModel.trim() }),
+    ...(inputTokens === undefined || outputTokens === undefined
+      ? {}
+      : {
+          tokens: {
+            totalTokens: inputTokens + outputTokens,
+            inputTokens,
+            outputTokens,
+            ...(cachedReadTokens === undefined ? {} : { cachedReadTokens }),
+            ...(cachedWriteTokens === undefined ? {} : { cachedWriteTokens }),
+            ...(thoughtTokens === undefined ? {} : { thoughtTokens }),
+          },
+        }),
+    ...(nanoCredits === undefined
+      ? {}
+      : {
+          credits: {
+            nanoCredits,
+            status:
+              (billing?.aiCreditsStatus ?? data.aiCreditsStatus) === "complete"
+                ? ("complete" as const)
+                : ("partial" as const),
+          },
+        }),
+  };
+}
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -110,6 +202,13 @@ export function makeCopilotSubagentRouting() {
     context.runtime.handleExtNotification(COPILOT_SESSION_EVENT, CopilotSessionEvent, (event) => {
       const data = event.data ?? {};
       switch (event.type) {
+        case "assistant.usage":
+          if (event.agentId !== undefined || event.checkpoint) return Effect.void;
+          return context.reportTurnUsage({
+            sessionId: event.sessionId,
+            ...(typeof event.id === "string" ? { eventId: event.id } : {}),
+            ...readCopilotAssistantUsage(data),
+          });
         case "assistant.message_delta":
         case "assistant.reasoning_delta": {
           if (typeof data.deltaContent !== "string") return Effect.void;

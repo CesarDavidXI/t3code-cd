@@ -27,6 +27,7 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import { createInitialDesktopUpdateState } from "../updates/updateMachine.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
+import * as IslandWindow from "../island/IslandWindow.ts";
 
 const environmentInput = {
   dirname: "/repo/apps/desktop/dist-electron",
@@ -168,6 +169,14 @@ const configureMenu = (
               ),
             ),
           ),
+        ),
+        Layer.provideMerge(
+          Layer.succeed(IslandWindow.IslandWindow, {
+            start: () => Effect.void,
+            isEnabled: Effect.succeed(false),
+            setEnabled: (enabled) => Effect.succeed(enabled),
+            toggle: Effect.succeed(false),
+          }),
         ),
         Layer.provideMerge(layerDesktopUpdates(services)),
         Layer.provideMerge(layerElectronDialog(services)),

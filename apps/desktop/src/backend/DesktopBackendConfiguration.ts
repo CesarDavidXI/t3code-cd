@@ -27,6 +27,7 @@ import serverPackageJson from "../../../server/package.json" with { type: "json"
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
 import * as DesktopCliShim from "../app/DesktopCliShim.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { isWorkProfile, WORK_PROFILE_TELEMETRY_ENV } from "../app/DesktopProfile.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopServerExposure from "./DesktopServerExposure.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
@@ -93,6 +94,7 @@ const DESKTOP_BACKEND_ENV_NAMES = [
 const WSL_FORWARDED_ENV_NAMES = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
+  "T3CODE_PROFILE",
   "T3CODE_TELEMETRY_ENABLED",
   "DO_NOT_TRACK",
   "T3CODE_FEATURE_FLAGS",
@@ -561,7 +563,11 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
         onNone: () => ({}),
         onSome: (resourceMonitorPath) => ({ resourceMonitorPath }),
       }),
-      ...buildObservabilityFragment(input.observabilitySettings),
+      ...buildObservabilityFragment(
+        isWorkProfile(environment.profile)
+          ? emptyBackendObservabilitySettings
+          : input.observabilitySettings,
+      ),
     };
 
     return {
@@ -581,6 +587,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
         T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
         T3CODE_CLI_PATH: Option.getOrUndefined(input.cliPath),
         [DESKTOP_HOST_SCOPE_ENV]: input.hostScope,
+        ...(isWorkProfile(environment.profile) ? WORK_PROFILE_TELEMETRY_ENV : {}),
       },
       extendEnv: true,
       bootstrap,
@@ -632,7 +639,11 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     // PortSchema rejects 0 even when Tailscale Serve is disabled.
     tailscaleServeEnabled: false,
     tailscaleServePort: 443,
-    ...buildObservabilityFragment(input.observabilitySettings),
+    ...buildObservabilityFragment(
+      isWorkProfile(environment.profile)
+        ? emptyBackendObservabilitySettings
+        : input.observabilitySettings,
+    ),
   };
 
   const archivePath = environment.path.join(environment.resourcesPath, WSL_RUNTIME_ARCHIVE_NAME);
@@ -692,6 +703,12 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     if (value !== undefined && value.length > 0) {
       forwardedEnv[name] = value;
       forwardedEnvNames.push(name);
+    }
+  }
+  if (isWorkProfile(environment.profile)) {
+    for (const [name, value] of Object.entries(WORK_PROFILE_TELEMETRY_ENV)) {
+      forwardedEnv[name] = value;
+      if (!forwardedEnvNames.includes(name)) forwardedEnvNames.push(name);
     }
   }
 

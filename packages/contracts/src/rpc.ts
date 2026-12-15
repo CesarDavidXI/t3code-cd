@@ -42,6 +42,23 @@ import {
   PeerLinkThreadReadError,
 } from "./peerLink.ts";
 import {
+  FailoverCheckOwnershipInput,
+  FailoverEnrollInput,
+  FailoverFenceInput,
+  FailoverGetLeaseInput,
+  FailoverHandbackInput,
+  FailoverLeaseRenewInput,
+  FailoverLeaseError,
+  FailoverOperationError,
+  FailoverGenerationConflictError,
+  FailoverFenceRequiredError,
+  FailoverProfileMismatchError,
+  FailoverListLeasesInput,
+  FailoverPromoteInput,
+  FailoverThreadLease,
+  FailoverUnenrollInput,
+} from "./failover.ts";
+import {
   ChatGptReconnectProfileInput,
   ChatGptReconnectProfile,
   ChatGptImportProfileInput,
@@ -655,6 +672,15 @@ export const WS_METHODS = {
   peerLinksThreadItem: "peerLinks.threadItem",
   peerLinksPairClient: "peerLinks.pairClient",
   peerLinksPairLink: "peerLinks.pairLink",
+  failoverList: "failover.list",
+  failoverGet: "failover.get",
+  failoverEnroll: "failover.enroll",
+  failoverUnenroll: "failover.unenroll",
+  failoverRenew: "failover.renew",
+  failoverCheckOwnership: "failover.checkOwnership",
+  failoverFence: "failover.fence",
+  failoverPromote: "failover.promote",
+  failoverHandback: "failover.handback",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
@@ -1152,6 +1178,69 @@ const WsPeerLinksPairLinkRpc = Rpc.make(WS_METHODS.peerLinksPairLink, {
 const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest, {
   payload: PeerLinkRequestAnswerInput,
   error: Schema.Union([PeerLinkRequestError, EnvironmentAuthorizationError]),
+});
+
+const FailoverErrors = Schema.Union([
+  FailoverLeaseError,
+  FailoverProfileMismatchError,
+  FailoverFenceRequiredError,
+  FailoverGenerationConflictError,
+  FailoverOperationError,
+  EnvironmentAuthorizationError,
+]);
+
+const WsFailoverListRpc = Rpc.make(WS_METHODS.failoverList, {
+  payload: FailoverListLeasesInput,
+  success: Schema.Struct({ leases: Schema.Array(FailoverThreadLease) }),
+  error: FailoverErrors,
+});
+
+const WsFailoverGetRpc = Rpc.make(WS_METHODS.failoverGet, {
+  payload: FailoverGetLeaseInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverEnrollRpc = Rpc.make(WS_METHODS.failoverEnroll, {
+  payload: FailoverEnrollInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverUnenrollRpc = Rpc.make(WS_METHODS.failoverUnenroll, {
+  payload: FailoverUnenrollInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverRenewRpc = Rpc.make(WS_METHODS.failoverRenew, {
+  payload: FailoverLeaseRenewInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverCheckOwnershipRpc = Rpc.make(WS_METHODS.failoverCheckOwnership, {
+  payload: FailoverCheckOwnershipInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverFenceRpc = Rpc.make(WS_METHODS.failoverFence, {
+  payload: FailoverFenceInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverPromoteRpc = Rpc.make(WS_METHODS.failoverPromote, {
+  payload: FailoverPromoteInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
+});
+
+const WsFailoverHandbackRpc = Rpc.make(WS_METHODS.failoverHandback, {
+  payload: FailoverHandbackInput,
+  success: FailoverThreadLease,
+  error: FailoverErrors,
 });
 
 // No in-tree caller; installed Swift TestFlight builds still request it.
@@ -2769,6 +2858,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksThreadItemRpc,
   WsPeerLinksPairClientRpc,
   WsPeerLinksPairLinkRpc,
+  WsFailoverListRpc,
+  WsFailoverGetRpc,
+  WsFailoverEnrollRpc,
+  WsFailoverUnenrollRpc,
+  WsFailoverRenewRpc,
+  WsFailoverCheckOwnershipRpc,
+  WsFailoverFenceRpc,
+  WsFailoverPromoteRpc,
+  WsFailoverHandbackRpc,
   WsServerDiscoverSourceControlRpc,
   WsServerCheckSecretSourceRpc,
   WsServerSearchAcpRegistryRpc,

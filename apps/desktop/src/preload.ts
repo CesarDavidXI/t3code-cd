@@ -131,6 +131,13 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   restartAudioService: () => ipcRenderer.invoke(IpcChannels.RESTART_AUDIO_SERVICE_CHANNEL),
   setNotificationBadge: (badge) =>
     ipcRenderer.invoke(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, badge),
+  publishIslandStatus: (entry) =>
+    ipcRenderer.invoke(IpcChannels.PUBLISH_ISLAND_STATUS_CHANNEL, entry),
+  getIslandEnabled: () => ipcRenderer.invoke(IpcChannels.GET_ISLAND_ENABLED_CHANNEL),
+  setIslandEnabled: (enabled) =>
+    ipcRenderer.invoke(IpcChannels.SET_ISLAND_ENABLED_CHANNEL, enabled),
+  toggleIsland: () => ipcRenderer.invoke(IpcChannels.TOGGLE_ISLAND_CHANNEL),
+  switchProfile: (profile) => ipcRenderer.invoke(IpcChannels.SWITCH_PROFILE_CHANNEL, profile),
   onNotificationBadgeClear: (listener) => {
     const handler = () => listener();
     ipcRenderer.on(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);

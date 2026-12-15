@@ -172,6 +172,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
       }),
   );
   it.effect.each([
+    { environment: {}, profile: "personal", agentFeedback: true },
+    { environment: { T3CODE_PROFILE: "work" }, profile: "work", agentFeedback: false },
+  ] as const)(
+    "advertises the $profile profile and its feedback policy",
+    ({ environment, profile, agentFeedback }) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const baseDir = yield* fileSystem.makeTempDirectoryScoped();
+        const descriptor = yield* Effect.gen(function* () {
+          const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
+          return yield* serverEnvironment.getDescriptor;
+        }).pipe(
+          Effect.provide(layerServerEnvironment(baseDir)),
+          Effect.provideService(HostProcess.Environment, environment),
+        );
+
+        expect(descriptor.profile).toBe(profile);
+        expect(descriptor.capabilities.agentFeedback).toBe(agentFeedback);
+      }),
+  );
+  it.effect.each([
     { platform: "darwin", architecture: "arm64", supported: true },
     { platform: "linux", architecture: "x64", libc: "musl", supported: false },
     { platform: "win32", architecture: "arm64", supported: false },

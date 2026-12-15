@@ -92,7 +92,7 @@ export type DesktopUpdateStatus =
 export type DesktopRuntimeArch = "arm64" | "x64" | "other";
 export type DesktopTheme = "light" | "dark" | "system";
 export type DesktopUpdateChannel = "latest" | "nightly";
-export type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Nightly";
+export type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Fork" | "Nightly";
 
 export const DesktopUpdateStatusSchema = Schema.Literals([
   "disabled",
@@ -108,18 +108,101 @@ export const DesktopUpdateStatusSchema = Schema.Literals([
 export const DesktopRuntimeArchSchema = Schema.Literals(["arm64", "x64", "other"]);
 export const DesktopThemeSchema = Schema.Literals(["light", "dark", "system"]);
 export const DesktopUpdateChannelSchema = Schema.Literals(["latest", "nightly"]);
-export const DesktopAppStageLabelSchema = Schema.Literals(["Alpha", "Beta", "Dev", "Nightly"]);
+export const DesktopAppStageLabelSchema = Schema.Literals([
+  "Alpha",
+  "Beta",
+  "Dev",
+  "Fork",
+  "Nightly",
+]);
+
+export const DESKTOP_PROFILE_IDS = ["personal", "work"] as const;
+export const DesktopProfileIdSchema = Schema.Literals(DESKTOP_PROFILE_IDS);
+export type DesktopProfileId = typeof DesktopProfileIdSchema.Type;
+
+const IslandFeedSourceId = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(80),
+  Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/),
+);
+const IslandFeedText = Schema.String.check(Schema.isMaxLength(500));
+const IslandFeedTimestamp = Schema.String.check(
+  Schema.makeFilter(
+    (value) =>
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) &&
+      Number.isFinite(Date.parse(value)),
+    { expected: "an ISO 8601 UTC timestamp" },
+  ),
+);
+
+export const IslandFeedEntrySchema = Schema.Struct({
+  sourceId: IslandFeedSourceId,
+  label: IslandFeedText,
+  kind: Schema.Literals(["profile", "agent", "ci", "service", "custom"]),
+  accentColor: Schema.optional(Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/i))),
+  updatedAt: IslandFeedTimestamp,
+  ttlSeconds: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 86_400 }))),
+  runningCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  needsAttention: Schema.Array(
+    Schema.Struct({
+      id: IslandFeedText,
+      title: IslandFeedText,
+      detail: Schema.optional(IslandFeedText),
+      kind: Schema.Literals(["approval", "question", "error", "done", "info"]),
+      url: Schema.optional(Schema.String.check(Schema.isMaxLength(2_048))),
+    }),
+  ).check(Schema.isMaxLength(32)),
+  quotas: Schema.Array(
+    Schema.Struct({
+      label: IslandFeedText,
+      remainingPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+      resetsAt: Schema.optional(IslandFeedTimestamp),
+    }),
+  ).check(Schema.isMaxLength(16)),
+  sessions: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: IslandFeedText,
+        title: IslandFeedText,
+        status: Schema.Literals(["working", "approval", "question", "plan", "done"]),
+        provider: Schema.optional(IslandFeedText),
+        detail: Schema.optional(IslandFeedText),
+        updatedAt: IslandFeedTimestamp,
+        url: Schema.optional(Schema.String.check(Schema.isMaxLength(2_048))),
+      }),
+    ).check(Schema.isMaxLength(16)),
+  ),
+  metrics: Schema.optional(
+    Schema.Array(Schema.Struct({ label: IslandFeedText, value: IslandFeedText })).check(
+      Schema.isMaxLength(16),
+    ),
+  ),
+  pid: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+});
+export type IslandFeedEntry = typeof IslandFeedEntrySchema.Type;
+
+export interface DesktopProfileSwitchResult {
+  readonly switched: boolean;
+  readonly profile: DesktopProfileId;
+}
+
+export const DesktopProfileSwitchResultSchema = Schema.Struct({
+  switched: Schema.Boolean,
+  profile: DesktopProfileIdSchema,
+});
 
 export interface DesktopAppBranding {
   baseName: string;
   stageLabel: DesktopAppStageLabel;
   displayName: string;
+  profile?: DesktopProfileId | undefined;
 }
 
 export const DesktopAppBrandingSchema = Schema.Struct({
   baseName: Schema.String,
   stageLabel: DesktopAppStageLabelSchema,
   displayName: Schema.String,
+  profile: Schema.optional(DesktopProfileIdSchema),
 });
 
 export const DesktopSnapShotMode = Schema.Literals(["direct", "portal", "unavailable"]);
@@ -1136,6 +1219,11 @@ export interface DesktopBridge {
     readonly relayUrl: string;
   } | null;
   getAppBranding: () => DesktopAppBranding | null;
+  switchProfile?: (profile: DesktopProfileId) => Promise<DesktopProfileSwitchResult>;
+  publishIslandStatus?: (entry: IslandFeedEntry) => Promise<void>;
+  getIslandEnabled?: () => Promise<boolean>;
+  setIslandEnabled?: (enabled: boolean) => Promise<boolean>;
+  toggleIsland?: () => Promise<boolean>;
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
   /** `null` until the desktop host has read the login shell's environment; ask again later. */
   getRelayTelemetryEnabled: () => boolean | null;
