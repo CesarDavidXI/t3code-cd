@@ -119,6 +119,7 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { BrowserImportWizard, type WizardTarget } from "./BrowserImportWizard";
+import { VsCodeMigrationWizard } from "./VsCodeMigrationWizard";
 import type { ImportOutcome } from "./browserImportWizard.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -1680,6 +1681,31 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
   );
 }
 
+function VsCodeMigrationSetting() {
+  const gt = useGT();
+  const { environment } = useSettingsScope();
+  const [open, setOpen] = useState(false);
+  if (environment === null) return null;
+  return (
+    <SettingsRow
+      title={gt`VS Code & Copilot migration`}
+      description={gt`Import MCP servers, instructions, workspace projects, and Copilot chat sessions from your local VS Code profile.`}
+      control={
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <T>Import from VS Code</T>
+        </Button>
+      }
+    >
+      {open ? (
+        <VsCodeMigrationWizard
+          environmentId={environment.environmentId}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </SettingsRow>
+  );
+}
+
 export function BrowserSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1688,6 +1714,9 @@ export function BrowserSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection id="vscode-migration" title={gt`VS Code`}>
+        <VsCodeMigrationSetting />
+      </SettingsSection>
       <SettingsSection id="browser-agent-access" title={gt`Agent access`}>
         <AgentBrowserAccessSetting />
       </SettingsSection>

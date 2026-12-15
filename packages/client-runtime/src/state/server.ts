@@ -2076,6 +2076,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:agent-mcp-servers",
       tag: WS_METHODS.toolsAgentMcpServers,
     }),
+    vscodeScanMigration: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vscode-scan-migration",
+      tag: WS_METHODS.vscodeScanMigration,
+    }),
+    vscodeApplyMigration: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:vscode-apply-migration",
+      tag: WS_METHODS.vscodeApplyMigration,
+    }),
     mcpGatewaySignInStart: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:mcp-gateway-sign-in-start",
       tag: WS_METHODS.mcpGatewaySignInStart,

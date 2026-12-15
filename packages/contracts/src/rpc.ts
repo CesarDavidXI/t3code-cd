@@ -13,6 +13,13 @@ import {
   AgentToolsListInput,
 } from "./agentTools.ts";
 import {
+  VsCodeMigrationApplyInput,
+  VsCodeMigrationApplyResult,
+  VsCodeMigrationError,
+  VsCodeMigrationScanInput,
+  VsCodeMigrationScanResult,
+} from "./vscodeMigration.ts";
+import {
   McpAppCallToolInput,
   McpAppCallToolResult,
   McpAppReadResourceInput,
@@ -647,6 +654,8 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
+  vscodeScanMigration: "vscode.scanMigration",
+  vscodeApplyMigration: "vscode.applyMigration",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1035,6 +1044,18 @@ const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
   error: EnvironmentAuthorizationError,
+});
+
+const WsVsCodeScanMigrationRpc = Rpc.make(WS_METHODS.vscodeScanMigration, {
+  payload: VsCodeMigrationScanInput,
+  success: VsCodeMigrationScanResult,
+  error: Schema.Union([VsCodeMigrationError, EnvironmentAuthorizationError]),
+});
+
+const WsVsCodeApplyMigrationRpc = Rpc.make(WS_METHODS.vscodeApplyMigration, {
+  payload: VsCodeMigrationApplyInput,
+  success: VsCodeMigrationApplyResult,
+  error: Schema.Union([VsCodeMigrationError, EnvironmentAuthorizationError]),
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2816,6 +2837,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
+  WsVsCodeScanMigrationRpc,
+  WsVsCodeApplyMigrationRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

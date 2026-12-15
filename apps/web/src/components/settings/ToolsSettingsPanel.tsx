@@ -53,6 +53,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { useMcpServerDialog } from "./McpServerDialog";
+import { VsCodeMigrationWizard } from "./VsCodeMigrationWizard";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -146,6 +147,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const names = new Set(Object.keys(configs));
   // A server just added at an address signs in as soon as its row shows it offers one.
   const [signInNext, setSignInNext] = useState<string | null>(null);
+  const [vsCodeWizardOpen, setVsCodeWizardOpen] = useState(false);
   const servers = useMcpServerDialog({
     environmentId,
     names,
@@ -276,15 +278,33 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         title={gt`MCP servers`}
         headerAction={
           canManage ? (
-            <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
-              <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
-                <PlusIcon aria-hidden />
-                <T>Add server</T>
-              </Button>
-            </EditControl>
+            <div className="flex items-center gap-2">
+              {!projectScoped ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!canEdit}
+                  onClick={() => setVsCodeWizardOpen(true)}
+                >
+                  <T>Import from VS Code</T>
+                </Button>
+              ) : null}
+              <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
+                <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
+                  <PlusIcon aria-hidden />
+                  <T>Add server</T>
+                </Button>
+              </EditControl>
+            </div>
           ) : null
         }
       >
+        {vsCodeWizardOpen ? (
+          <VsCodeMigrationWizard
+            environmentId={environmentId}
+            onClose={() => setVsCodeWizardOpen(false)}
+          />
+        ) : null}
         <McpServerRows
           environmentId={environmentId}
           configs={configs}
