@@ -17,7 +17,10 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
+import * as Migrator from "effect/sql/Migrator";
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
+import Migration0148 from "./Migrations/148_FailoverThreadLeases.ts";
+import Migration0149 from "./Migrations/149_FailoverSourceEnrollments.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
@@ -220,4 +223,50 @@ it.effect("registers every migration file", () =>
       migrationManifest,
     );
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("reconciles pre-rebase C3 Code failover migrations (120/121) without losing data", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations({ toMigrationInclusive: 119 });
+    yield* Migrator.make({})({
+      loader: Migrator.fromRecord({
+        "120_FailoverThreadLeases": Migration0148,
+        "121_FailoverSourceEnrollments": Migration0149,
+      }),
+    });
+    yield* sql`
+      INSERT INTO failover_thread_leases (
+        thread_id, profile, source_environment_id, standby_environment_id, owner_environment_id,
+        source_project_id, target_project_id, generation, status, lease_expires_at, created_at, updated_at
+      ) VALUES (
+        'thread-1', 'work', 'env-src', 'env-standby', 'env-src',
+        'proj-src', 'proj-dst', 1, 'active', '2026-12-15T18:00:00Z', '2026-12-15T17:00:00Z', '2026-12-15T17:00:00Z'
+      )
+    `;
+    yield* sql`
+      INSERT INTO failover_source_enrollments (
+        thread_id, profile, standby_environment_id, source_project_id, target_project_id,
+        last_known_generation, enrolled_at, updated_at
+      ) VALUES (
+        'thread-1', 'work', 'env-standby', 'proj-src', 'proj-dst',
+        1, '2026-12-15T17:00:00Z', '2026-12-15T17:00:00Z'
+      )
+    `;
+
+    const executed = yield* runMigrations();
+    assert.deepStrictEqual(
+      executed,
+      migrationManifest.filter(([id]) => id >= 120),
+    );
+    assert.deepStrictEqual(yield* history, migrationManifest);
+    const leases = yield* sql<{ readonly thread_id: string }>`
+      SELECT thread_id FROM failover_thread_leases
+    `;
+    const enrollments = yield* sql<{ readonly thread_id: string }>`
+      SELECT thread_id FROM failover_source_enrollments
+    `;
+    assert.deepStrictEqual(leases, [{ thread_id: "thread-1" }]);
+    assert.deepStrictEqual(enrollments, [{ thread_id: "thread-1" }]);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
