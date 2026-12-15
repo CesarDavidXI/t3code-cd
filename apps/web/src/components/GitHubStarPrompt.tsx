@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { type M, getMessages, msg } from "gt-react";
 import { StarIcon } from "lucide-react";
 
+import { APP_PROFILE } from "../branding";
 import { environmentCatalog } from "../connection/catalog";
 import {
   getLocalStorageItem,
@@ -83,6 +84,14 @@ function readLocalStorageDismissed(): boolean {
   }
 }
 
+function isWorkMode(environmentId: EnvironmentId): boolean {
+  return (
+    APP_PROFILE === "work" ||
+    appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.environment.profile ===
+      "work"
+  );
+}
+
 function isDismissedAnywhere(): boolean {
   return (
     dismissedThisSession ||
@@ -148,6 +157,7 @@ function dismiss(): void {
 
 /** Keeps a dismissal from any tab, client, or server in sync with the others while the app runs. */
 export function startGitHubStarPromptSync(): () => void {
+  if (APP_PROFILE === "work") return () => {};
   const unsubscribes = [
     appAtomRegistry.subscribe(starPromptServersAtom, syncDismissal),
     subscribeClientSettings(syncDismissal),
@@ -292,7 +302,8 @@ async function starRepository(environmentId: EnvironmentId) {
  * or once the environment's GitHub account starred the repo.
  */
 export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
-  if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
+  if (isWorkMode(environmentId) || shownThisSession || promptCheckInFlight || isDismissedAnywhere())
+    return;
   try {
     const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;
     setLocalStorageItem(SENT_KEY, sent, Schema.Number);
@@ -303,7 +314,8 @@ export async function recordPromptSent(environmentId: EnvironmentId): Promise<vo
   }
   promptCheckInFlight = true;
   try {
-    const canAsk = () => !isDismissedAnywhere() && !isWaitingForServerSettings();
+    const canAsk = () =>
+      !isWorkMode(environmentId) && !isDismissedAnywhere() && !isWaitingForServerSettings();
     const hydrated = await ensureClientSettingsHydrated().then(
       () => true,
       () => false,

@@ -7,6 +7,7 @@ import {
   type AuthEnvironmentScope,
   type AuthSessionState,
   type ClientSettings,
+  type DesktopProfileId,
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
@@ -19,6 +20,7 @@ interface MockEnvState {
   phase: "connected" | "disconnected";
   generation: number;
   settings: ServerSettings | null;
+  profile?: DesktopProfileId | undefined;
   scopes: ReadonlyArray<AuthEnvironmentScope>;
   legacyServer?: boolean;
 }
@@ -70,6 +72,10 @@ const {
       >
     >(),
     settingsAtoms: new Map<EnvironmentId, Atom.Writable<ServerSettings | null>>(),
+    configAtoms: new Map<
+      EnvironmentId,
+      Atom.Writable<{ readonly environment: { readonly profile?: DesktopProfileId } } | null>
+    >(),
     sessionAtoms: new Map<
       EnvironmentId,
       Atom.Writable<AsyncResult.AsyncResult<AuthSessionState>>
@@ -109,6 +115,17 @@ function getSettingsAtom(environmentId: EnvironmentId) {
   return atom;
 }
 
+function getConfigAtom(environmentId: EnvironmentId) {
+  let atom = registryState.configAtoms.get(environmentId);
+  if (!atom) {
+    atom = Atom.make<{ readonly environment: { readonly profile?: DesktopProfileId } } | null>(
+      null,
+    ).pipe(Atom.keepAlive);
+    registryState.configAtoms.set(environmentId, atom);
+  }
+  return atom;
+}
+
 function getSessionAtom(environmentId: EnvironmentId) {
   let atom = registryState.sessionAtoms.get(environmentId);
   if (!atom) {
@@ -142,6 +159,7 @@ vi.mock("../connection/catalog", () => ({
 }));
 vi.mock("../state/server", () => ({
   serverEnvironment: {
+    configValueAtom: (environmentId: EnvironmentId) => getConfigAtom(environmentId),
     settingsValueAtom: (environmentId: EnvironmentId) => getSettingsAtom(environmentId),
     updateSettings: serverCommands.updateSettings,
   },
@@ -250,6 +268,10 @@ function setEnvironment(id: EnvironmentId, state: Partial<MockEnvState> = {}) {
   );
   registry.set(getSettingsAtom(id), next.settings);
   registry.set(
+    getConfigAtom(id),
+    next.profile === undefined ? null : { environment: { profile: next.profile } },
+  );
+  registry.set(
     getSessionAtom(id),
     AsyncResult.success({
       authenticated: true,
@@ -281,6 +303,8 @@ function setup({
   clientHydrateError = null as Error | null,
   serverSettings = DEFAULT_SERVER_SETTINGS as ServerSettings | null,
   localDismissed = false,
+  desktopProfile = null as DesktopProfileId | null,
+  serverProfile = undefined as DesktopProfileId | undefined,
 } = {}) {
   vi.clearAllTimers();
   let nextToastId = 0;
@@ -314,9 +338,10 @@ function setup({
   }>({ entries: new Map() }).pipe(Atom.keepAlive);
   registryState.connectionAtoms.clear();
   registryState.settingsAtoms.clear();
+  registryState.configAtoms.clear();
   registryState.sessionAtoms.clear();
   registryState.envs.clear();
-  setEnvironment(environmentId, { settings: serverSettings });
+  setEnvironment(environmentId, { settings: serverSettings, profile: serverProfile });
 
   clientSettingsState.value = DEFAULT_CLIENT_SETTINGS;
   clientSettingsState.hydrated = clientHydrated;
@@ -333,6 +358,9 @@ function setup({
     },
   });
   vi.stubGlobal("window", {
+    ...(desktopProfile === null
+      ? {}
+      : { desktopBridge: { getAppBranding: () => ({ profile: desktopProfile }) } }),
     addEventListener: page.events.addEventListener.bind(page.events),
     removeEventListener: page.events.removeEventListener.bind(page.events),
     localStorage: {
@@ -393,6 +421,35 @@ describe("recordPromptSent", () => {
     session = await startSession();
     for (let sent = 0; sent < 10; sent++) await session.send();
     expect(add).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("suppresses the star prompt in Work mode and allows it in Personal mode", async () => {
+    const checkStarred = vi.fn();
+
+    // Desktop Work profile
+    setup({ sent: 5, desktopProfile: "work" });
+    starred.duringCheck = checkStarred;
+    let session = await startSession();
+    await session.send();
+    expect(checkStarred).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+
+    // Web/remote session connected to a Work-profile server
+    setup({ sent: 5, desktopProfile: null, serverProfile: "work" });
+    starred.duringCheck = checkStarred;
+    session = await startSession();
+    await session.send();
+    expect(checkStarred).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+
+    // Personal mode remains enabled
+    setup({ sent: 5, desktopProfile: "personal", serverProfile: "personal" });
+    starred.duringCheck = checkStarred;
+    session = await startSession();
+    await session.send();
+    expect(checkStarred).toHaveBeenCalledOnce();
+    expect(add).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
 });
