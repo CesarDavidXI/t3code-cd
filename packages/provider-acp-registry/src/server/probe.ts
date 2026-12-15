@@ -113,35 +113,45 @@ export function normalizeAcpRegistryWebUrl(value: string): string | undefined {
   return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
 }
 
-function normalizedModel(id: string, candidate: AcpRegistryProbeModel): AcpRegistryProbeModel {
-  return {
-    id,
-    name: boundedText(candidate.name, MAX_NAME_LENGTH) || id,
-    description:
-      candidate.description === null
-        ? null
-        : boundedText(candidate.description, MAX_DESCRIPTION_LENGTH) || null,
-  };
-}
-
 function normalizeModels(
-  candidates: ReadonlyArray<AcpRegistryProbeModel>,
+  availableModels: EffectAcpSchema.SessionModelState["availableModels"],
+  choices: EffectAcpSchema.SessionConfigSelectOptions | undefined,
   currentModelId: string | null,
+  effortOption: EffectAcpSchema.SessionConfigOption | undefined,
 ): ReadonlyArray<AcpRegistryProbeModel> {
-  const seen = new Set<string>();
+  const candidates = choices === undefined ? availableModels : flattenSelectChoices(choices);
+  const positions = new Map<string, number>();
   const models: Array<AcpRegistryProbeModel> = [];
   for (const candidate of candidates) {
-    if (models.length === MAX_MODELS) break;
-    const id = boundedOpaqueValue(candidate.id, MAX_ID_LENGTH);
-    if (id === undefined || seen.has(id)) continue;
-    seen.add(id);
-    models.push(normalizedModel(id, candidate));
+    const id = "modelId" in candidate ? candidate.modelId : candidate.value;
+    // Beyond the cap only the active model can displace the last entry.
+    if (models.length === MAX_MODELS) {
+      if (currentModelId === null || positions.has(currentModelId)) break;
+      if (id !== currentModelId) continue;
+      positions.delete(models.pop()!.id);
+    }
+    if (boundedOpaqueValue(id, MAX_ID_LENGTH) === undefined || positions.has(id)) continue;
+    positions.set(id, models.length);
+    const reasoningEffort =
+      "modelId" in candidate ? advertisedReasoningEffort(effortOption, candidate._meta) : undefined;
+    models.push({
+      id,
+      name: boundedText(candidate.name, MAX_NAME_LENGTH) || id,
+      description: boundedText(candidate.description ?? "", MAX_DESCRIPTION_LENGTH) || null,
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    });
   }
-  // Keep the running model visible even when its advertised position exceeds the cap.
-  if (currentModelId !== null && models.length === MAX_MODELS && !seen.has(currentModelId)) {
-    const current = candidates.find((candidate) => candidate.id === currentModelId);
-    if (current !== undefined) {
-      models[MAX_MODELS - 1] = normalizedModel(currentModelId, current);
+  // A model select owns the names and order, but only the separate model list carries effort levels.
+  if (choices !== undefined && effortOption?.type === "select") {
+    for (const { modelId, _meta } of availableModels) {
+      const position = positions.get(modelId);
+      if (position === undefined) continue;
+      positions.delete(modelId);
+      const reasoningEffort = advertisedReasoningEffort(effortOption, _meta);
+      if (reasoningEffort !== undefined) {
+        models[position] = { ...models[position]!, reasoningEffort };
+      }
+      if (positions.size === 0) break;
     }
   }
   return models;
@@ -238,35 +248,42 @@ export interface AcpRegistryLiveConfiguration {
   readonly modelsFromModelSelect?: boolean;
 }
 
-export function acpRegistryLiveCatalogKey(
-  configuration: Pick<AcpRegistryLiveConfiguration, "models" | "modelsFromModelSelect">,
-): string {
+type LiveCatalog = Pick<AcpRegistryLiveConfiguration, "models" | "modelsFromModelSelect">;
+const catalogKeys = new WeakMap<LiveCatalog, string>();
+
+export function acpRegistryLiveCatalogKey(configuration: LiveCatalog): string {
   if (configuration.models.length === 0) return "";
-  return `${configuration.modelsFromModelSelect ? "select" : "list"}:${configuration.models
+  const cached = catalogKeys.get(configuration);
+  if (cached !== undefined) return cached;
+  const key = `${configuration.modelsFromModelSelect ? "select" : "list"}:${configuration.models
     .map((model) => `${model.id}\0${model.name}`)
     .join("\u001f")}`;
+  catalogKeys.set(configuration, key);
+  return key;
 }
+
+// Setup and configuration can publish the same immutable runtime snapshot back to back.
+const liveConfigurations = new WeakMap<
+  ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
+  {
+    modeState: Parameters<typeof acpProviderOptionDescriptors>[0]["modeState"];
+    modelState: EffectAcpSchema.SessionModelState | null | undefined;
+    configuration: AcpRegistryLiveConfiguration;
+  }
+>();
 
 export function normalizeAcpRegistryLiveConfiguration(
   configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
   modeState?: Parameters<typeof acpProviderOptionDescriptors>[0]["modeState"],
   modelState?: EffectAcpSchema.SessionModelState | null,
 ): AcpRegistryLiveConfiguration {
+  const cached = liveConfigurations.get(configOptions);
+  if (cached && cached.modeState === modeState && cached.modelState === modelState) {
+    return cached.configuration;
+  }
   const modelOption = findModelConfigOption(configOptions);
   const currentModelId =
     modelOption?.type === "select" ? modelOption.currentValue : modelState?.currentModelId;
-  const candidates =
-    modelOption === undefined
-      ? (modelState?.availableModels ?? []).map((model) => ({
-          id: model.modelId,
-          name: model.name,
-          description: model.description ?? null,
-        }))
-      : flattenSelectChoices(modelOption.options).map((model) => ({
-          id: model.value,
-          name: model.name,
-          description: model.description ?? null,
-        }));
   const boundedCurrentModelId =
     currentModelId === undefined
       ? null
@@ -274,20 +291,19 @@ export function normalizeAcpRegistryLiveConfiguration(
   const effortOption =
     configOptions.find((option) => option.category === "thought_level") ??
     configOptions.find(isAcpThoughtLevelOption);
-  const models = normalizeModels(candidates, boundedCurrentModelId).map((model) => {
-    const reasoningEffort = advertisedReasoningEffort(
-      effortOption,
-      modelState?.availableModels.find((info) => info.modelId === model.id)?._meta,
-    );
-    return reasoningEffort === undefined ? model : { ...model, reasoningEffort };
-  });
+  const models = normalizeModels(
+    modelState?.availableModels ?? [],
+    modelOption?.options,
+    boundedCurrentModelId,
+    effortOption,
+  );
   const descriptors = acpProviderOptionDescriptors({ configOptions, modeState });
   const modelOptionIds = new Set(
     configOptions
       .filter((option) => isAcpThoughtLevelOption(option) || option.category === "model_config")
       .map((option) => option.id),
   );
-  return {
+  const configuration = {
     models,
     currentModelId: models.some((model) => model.id === boundedCurrentModelId)
       ? boundedCurrentModelId
@@ -298,6 +314,8 @@ export function normalizeAcpRegistryLiveConfiguration(
       .map((descriptor) => descriptor.id),
     modelsFromModelSelect: modelOption !== undefined,
   };
+  liveConfigurations.set(configOptions, { modeState, modelState, configuration });
+  return configuration;
 }
 
 const emptyAcpRegistryAvailableCommands = (): AcpRegistryAvailableCommands => ({

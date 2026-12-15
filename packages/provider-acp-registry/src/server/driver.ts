@@ -188,22 +188,38 @@ function modelsFromDiscovery(
     (descriptor) => !modelOptionIds.has(descriptor.id),
   );
   const sharedIds = new Set(shared.map((descriptor) => descriptor.id));
-  const capabilitiesFor = ({ id: slug, reasoningEffort }: AcpRegistryProbeModel) => {
-    if (slug === discovery?.currentModelId) return capabilities;
+  const sharedCapabilities =
+    shared.length === 0
+      ? EMPTY_CAPABILITIES
+      : shared.length === discovery?.configOptions.length
+        ? capabilities
+        : createModelCapabilities({ optionDescriptors: shared });
+  let previousBySlug: Map<string, ServerProviderModel> | undefined;
+  const capabilitiesFor = ({ id: slug, reasoningEffort }: AcpRegistryProbeModel, index: number) => {
+    // Options-only updates preserve catalog order. Index only if a live list diverges.
+    const aligned = previousModels[index];
+    if (previousModels.length && !previousBySlug && (aligned?.slug !== slug || aligned.isCustom)) {
+      previousBySlug = new Map();
+      for (const model of previousModels) {
+        const id = model.slug;
+        if (!model.isCustom && !previousBySlug.has(id)) previousBySlug.set(id, model);
+      }
+    }
     // The levels a model advertises replace the ones an earlier session reported.
-    const own = (
-      previousModels.find((model) => model.slug === slug)?.capabilities?.optionDescriptors ?? []
-    ).filter(
+    const prior = previousBySlug ? previousBySlug.get(slug) : aligned;
+    const previous = prior?.capabilities?.optionDescriptors;
+    if (!previous?.length && !reasoningEffort) return sharedCapabilities;
+    const own = (previous ?? []).filter(
       (descriptor) =>
         !sharedIds.has(descriptor.id) &&
         (reasoningEffort === undefined ||
           descriptor.type !== "select" ||
           descriptor.role !== "reasoning"),
     );
-    const optionDescriptors = [...shared, ...own, ...(reasoningEffort ? [reasoningEffort] : [])];
-    return optionDescriptors.length === 0
-      ? EMPTY_CAPABILITIES
-      : createModelCapabilities({ optionDescriptors });
+    if (own.length === 0 && !reasoningEffort) return sharedCapabilities;
+    return createModelCapabilities({
+      optionDescriptors: [...shared, ...own, ...(reasoningEffort ? [reasoningEffort] : [])],
+    });
   };
   const builtInModels: ReadonlyArray<ServerProviderModel> =
     discovered.length === 0
@@ -216,13 +232,12 @@ function modelsFromDiscovery(
             capabilities,
           },
         ]
-      : discovered.map((model) => ({
-          slug: model.id,
-          name: model.name,
-          isCustom: false,
-          ...(model.id === discovery?.currentModelId ? { isDefault: true } : {}),
-          capabilities: capabilitiesFor(model),
-        }));
+      : discovered.map((model, index) => {
+          const { id: slug, name } = model;
+          return slug === discovery?.currentModelId
+            ? { slug, name, isCustom: false, isDefault: true, capabilities }
+            : { slug, name, isCustom: false, capabilities: capabilitiesFor(model, index) };
+        });
   return providerModelsFromSettings(builtInModels, customModels, capabilities);
 }
 
@@ -385,7 +400,8 @@ export function applyAcpRegistryLiveConfiguration(
   const { message: _staleProbeMessage, ...snapshot } = provider;
   // session/load may omit models (Kimi returns `{}`); keep the probed list
   // and apply any live option descriptors to it.
-  const probedModels = provider.models.filter((model) => !model.isCustom);
+  const probedModels =
+    configuration.models.length > 1 ? [] : provider.models.filter((model) => !model.isCustom);
   // A cold-start session can report one placeholder model before its catalog
   // settles, while the probe may already have observed the full catalog. A
   // single model enumerated by an explicit select is not that fallback but
@@ -419,11 +435,7 @@ export function applyAcpRegistryLiveConfiguration(
     models: withAudioInput(
       !useLiveCatalog && configuration.configOptions.length === 0
         ? withAcpRegistryDefaultModel(provider.models, selectedProbedModelId)
-        : modelsFromDiscovery(
-            discovery,
-            customModels,
-            previousModels.filter((model) => !model.isCustom),
-          ),
+        : modelsFromDiscovery(discovery, customModels, previousModels),
       configuration.supportsAudioInput === true,
     ),
   };
@@ -548,6 +560,7 @@ const checkAcpRegistryProviderStatus = Effect.fn("AcpRegistryDriver.checkProvide
       readonly settings: AcpRegistrySettings;
       readonly cwd: string;
       readonly environment: NodeJS.ProcessEnv;
+      readonly inspection: AcpRegistrySupport.AcpRegistryInspection | undefined;
       readonly modelDiscovery?: Omit<AcpRegistryModelDiscovery, "onProbed"> & {
         readonly onProbed: (provider: ServerProvider) => Effect.Effect<ReadonlyArray<string>>;
       };
@@ -559,7 +572,10 @@ const checkAcpRegistryProviderStatus = Effect.fn("AcpRegistryDriver.checkProvide
       return yield* buildInitialAcpRegistrySnapshot(input);
     }
     const catalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
-    const inspected = yield* Effect.result(catalog.inspect(input.settings, input.environment));
+    const inspected =
+      input.inspection === undefined
+        ? yield* Effect.result(catalog.inspect(input.settings, input.environment))
+        : Result.succeed(input.inspection);
     if (Result.isFailure(inspected)) {
       return buildCheckedAcpRegistrySnapshot({
         ...input,
@@ -859,6 +875,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       });
     });
     const enrichProvider = Effect.fn("AcpRegistryDriver.enrichProvider")(function* (
+      inspection: AcpRegistrySupport.AcpRegistryInspection | undefined,
       publishProbed: (
         provider: ServerProvider,
         modelsFromModelSelect: boolean,
@@ -869,6 +886,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         {
           ...readinessInput,
           cwd: host.paths.cwd,
+          inspection,
           modelDiscovery: {
             // Publish what the probe found first; discovery only adds options to it.
             onProbed: (provider) =>
@@ -1016,6 +1034,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         }
       });
       const { provider: enriched, modelsFromModelSelect } = yield* enrichProvider(
+        Option.getOrUndefined(currentInspection),
         (provider, fromSelect) =>
           remember(provider).pipe(
             Effect.andThen(

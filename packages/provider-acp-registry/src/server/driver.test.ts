@@ -438,6 +438,7 @@ describe("acpRegistrySnapshotReadiness", () => {
             name: "Haiku",
             _meta: { reasoningEfforts: [{ value: "low", label: "Low" }], reasoningEffort: "low" },
           },
+          { modelId: "haiku", name: "Duplicate", _meta: { supportsReasoningEffort: false } },
           { modelId: "glm", name: "GLM", _meta: { supportsReasoningEffort: false } },
           {
             modelId: "unset",
@@ -469,6 +470,94 @@ describe("acpRegistrySnapshotReadiness", () => {
         },
       ],
     ]);
+  });
+
+  it("reuses unchanged session setup without hiding a mode change or another session's catalog", () => {
+    let reads = 0;
+    const options = [] as const;
+    const state = {
+      currentModelId: "first",
+      get availableModels() {
+        reads++;
+        return [{ modelId: "first", name: "First" }];
+      },
+    };
+    const mode = {
+      currentModeId: "ask",
+      availableModes: [
+        { id: "ask", name: "Ask" },
+        { id: "edit", name: "Edit" },
+      ],
+    };
+    const initial = normalizeAcpRegistryLiveConfiguration(options, mode, state);
+    const initialReads = reads;
+    expect(normalizeAcpRegistryLiveConfiguration(options, mode, state)).toEqual(initial);
+    expect(reads).toBe(initialReads);
+    const edit = { ...mode, currentModeId: "edit" };
+    const changed = normalizeAcpRegistryLiveConfiguration(options, edit, state);
+    expect(changed.configOptions[0]).toMatchObject({ currentValue: "edit" });
+    expect(
+      normalizeAcpRegistryLiveConfiguration(options, edit, {
+        currentModelId: "other",
+        availableModels: [{ modelId: "other", name: "Other" }],
+      }).currentModelId,
+    ).toBe("other");
+  });
+
+  it("matches live model metadata and prior options without rescanning the catalog per model", () => {
+    let metadataReads = 0;
+    let previousReads = 0;
+    const models = Array.from({ length: 257 }, (_, index) => ({
+      id: `model-${index}`,
+      name: `Model ${index}`,
+      description: null,
+    }));
+    const provider = providerWithModels(models.slice(0, 256), "model-0");
+    const previous = provider.models.map((model) => ({
+      ...model,
+      get slug() {
+        previousReads++;
+        return model.slug;
+      },
+    }));
+    const configuration = normalizeAcpRegistryLiveConfiguration(
+      [
+        {
+          type: "select",
+          id: "model",
+          category: "model",
+          name: "Model",
+          currentValue: "model-256",
+          options: models.map(({ id, name }) => ({ value: id, name })),
+        },
+        {
+          type: "select",
+          id: "effort",
+          category: "thought_level",
+          name: "Effort",
+          currentValue: "high",
+          options: [{ value: "high", name: "High" }],
+        },
+      ],
+      undefined,
+      {
+        currentModelId: "model-0",
+        availableModels: models.toReversed().map((model) => ({
+          get modelId() {
+            metadataReads++;
+            return model.id;
+          },
+          name: model.name,
+          _meta: { supportsReasoningEffort: model.id !== "model-0" },
+        })),
+      },
+    );
+    const updated = applyAcpRegistryLiveConfiguration(provider, configuration, [], previous);
+    expect(updated.models).toHaveLength(256);
+    expect(updated.models.at(-1)).toMatchObject({ slug: "model-256", isDefault: true });
+    expect(configuration.models[0]?.reasoningEffort).toBeNull();
+    expect(configuration.models[1]?.reasoningEffort).toBeUndefined();
+    expect(metadataReads + previousReads).toBeLessThanOrEqual(4 * models.length);
   });
 
   it("projects discovery without claiming authentication when no login methods are advertised", () => {
@@ -1150,6 +1239,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         };
         let invalidations = 0;
         let refreshes = 0;
+        let inspectionsAfterRefresh = 0;
 
         const instance = yield* AcpRegistryDriver.create({
           instanceId: ProviderInstanceId.make("acpRegistry_refresh_index"),
@@ -1160,7 +1250,11 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         }).pipe(
           Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, {
             ...catalogWithInspection(inspection),
-            inspect: () => Effect.sync(() => inspection),
+            inspect: () =>
+              Effect.sync(() => {
+                inspectionsAfterRefresh++;
+                return inspection;
+              }),
             invalidateIndex: () =>
               Effect.sync(() => {
                 invalidations += 1;
@@ -1168,6 +1262,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
             refreshIndex: () =>
               Effect.sync(() => {
                 refreshes += 1;
+                inspectionsAfterRefresh = 0;
                 if (inspection.status === "unsupported") {
                   inspection = {
                     status: "ready",
@@ -1225,6 +1320,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         expect(invalidations).toBe(1);
         yield* instance.snapshot.refresh;
         expect(Option.isSome(yield* Fiber.join(upgraded))).toBe(true);
+        expect(inspectionsAfterRefresh).toBe(1);
       }),
   );
 });
