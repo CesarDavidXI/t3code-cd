@@ -1,6 +1,32 @@
-param([switch]$Check, [switch]$ApplyOnly)
+param(
+  [switch]$Check,
+  [switch]$ApplyOnly,
+  [string]$InstallRoot = $PSScriptRoot,
+  [int]$WaitForPid = 0,
+  [string]$Profile = ''
+)
 $ErrorActionPreference = 'Stop'
-$lock = [System.IO.File]::Open((Join-Path $PSScriptRoot '.local-fork-launch.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+  $InstallRoot = $PSScriptRoot
+}
+$native = Join-Path $InstallRoot 'native'
+$forkBuild = Join-Path $native 'win-unpacked'
+if ($WaitForPid -gt 0) {
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline) {
+    $parentStillRunning = [bool](Get-Process -Id $WaitForPid -ErrorAction SilentlyContinue)
+    $forkChildrenRunning = [bool](
+      @(Get-Process -Name 'C3 Code','T3 Code (Nightly)','T3 Code','t3-resource-monitor' -ErrorAction SilentlyContinue) |
+        Where-Object { $_.Path -like "$forkBuild\*" }
+    )
+    if (-not $parentStillRunning -and -not $forkChildrenRunning) {
+      break
+    }
+    Start-Sleep -Milliseconds 150
+  }
+  Start-Sleep -Milliseconds 250
+}
+$lock = [System.IO.File]::Open((Join-Path $InstallRoot '.local-fork-launch.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
 function Resolve-ForkExe([string]$dir) {
   foreach ($name in @('C3 Code.exe', 'T3 Code (Nightly).exe', 'T3 Code.exe')) {
@@ -11,8 +37,6 @@ function Resolve-ForkExe([string]$dir) {
   }
   return (Join-Path $dir 'C3 Code.exe')
 }
-$native = Join-Path $PSScriptRoot 'native'
-$forkBuild = Join-Path $native 'win-unpacked'
 $forkExe = Resolve-ForkExe $forkBuild
 $activationMarker = Join-Path $native '.local-fork-activation-pending'
 $readyFile = '.local-fork-ready'
@@ -99,12 +123,31 @@ if ($pending) {
   }
   Remove-Item -LiteralPath $activationMarker
   $forkExe = Resolve-ForkExe $forkBuild
+  $staleBackups = @(
+    Get-ChildItem -LiteralPath $native -Directory |
+      Where-Object { $_.Name -match '^win-unpacked-previous-[a-f0-9]{32}$' } |
+      Sort-Object -Property LastWriteTimeUtc -Descending |
+      Select-Object -Skip 2
+  )
+  foreach ($stale in $staleBackups) {
+    Remove-Item -LiteralPath $stale.FullName -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 if ($ApplyOnly) { exit }
 if (-not (Test-Path -LiteralPath $forkExe -PathType Leaf)) {
   throw "Windows build missing: $forkExe"
 }
-$env:T3CODE_DISABLE_AUTO_UPDATE = 'true'
+$env:T3CODE_LOCAL_FORK_ROOT = $InstallRoot
+$repoMarker = Join-Path $InstallRoot '.local-fork-repo'
+if ([string]::IsNullOrWhiteSpace($env:T3CODE_LOCAL_FORK_REPO) -and (Test-Path -LiteralPath $repoMarker -PathType Leaf)) {
+  $recordedRepo = [System.IO.File]::ReadAllText($repoMarker).Trim()
+  if (-not [string]::IsNullOrWhiteSpace($recordedRepo) -and (Test-Path -LiteralPath $recordedRepo -PathType Container)) {
+    $env:T3CODE_LOCAL_FORK_REPO = $recordedRepo
+  }
+}
+if (-not [string]::IsNullOrWhiteSpace($Profile)) {
+  $env:T3CODE_PROFILE = $Profile
+}
 Remove-Item Env:T3CODE_PORT_OFFSET,Env:VITE_DEV_SERVER_URL -ErrorAction SilentlyContinue
 Start-Process -FilePath $forkExe -WorkingDirectory $forkBuild
 } finally {

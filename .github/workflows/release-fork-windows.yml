@@ -10,6 +10,11 @@ on:
     paths:
       - apps/desktop/package.json
   workflow_dispatch:
+    inputs:
+      version:
+        description: Optional semver override (e.g. 0.1.15-nightly.20260420.1); defaults to apps/desktop/package.json
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -33,10 +38,20 @@ jobs:
         id: meta
         shell: bash
         run: |
-          version="$(node -p "require('./apps/desktop/package.json').version")"
+          requested="${{ github.event.inputs.version }}"
+          if [[ -n "$requested" ]]; then
+            version="$requested"
+          else
+            version="$(node -p "require('./apps/desktop/package.json').version")"
+          fi
           tag="v${version}"
+          prerelease="false"
+          if [[ "$version" == *-* ]]; then
+            prerelease="true"
+          fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; nothing to publish."
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -85,8 +100,13 @@ jobs:
             echo "::error::No release assets found in release/"
             exit 1
           fi
+          prerelease_args=()
+          if [[ "${{ steps.meta.outputs.prerelease }}" == "true" ]]; then
+            prerelease_args=(--prerelease)
+          fi
           gh release create "${{ steps.meta.outputs.tag }}" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "C3 Code ${{ steps.meta.outputs.version }}" \
+            "${prerelease_args[@]}" \
             --generate-notes

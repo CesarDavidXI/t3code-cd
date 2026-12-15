@@ -11,10 +11,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { Command } from "effect/cli";
+import { Command, Flag } from "effect/cli";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Deterministic hash for local worktree fingerprints.
+import * as NodeCrypto from "node:crypto";
 
 import { loadRepoEnv, type T3CodePublicConfig } from "./lib/public-config.ts";
 import {
@@ -49,6 +52,14 @@ const RepoRoot = Effect.service(Path.Path).pipe(
   Effect.flatMap((path) => path.fromFileUrl(new URL("..", import.meta.url))),
 );
 
+const AppliedMarkerSchema = Schema.Struct({
+  commit: Schema.String,
+  dirtyHash: Schema.String,
+  fingerprint: Schema.String,
+  version: Schema.String,
+});
+const encodeAppliedMarker = Schema.encodeEffect(Schema.fromJsonString(AppliedMarkerSchema));
+
 class LocalForkUpdateError extends Schema.TaggedError<LocalForkUpdateError>()(
   "LocalForkUpdateError",
   { reason: Schema.String },
@@ -63,14 +74,23 @@ export function validateForkUpdatePreflight(input: {
   readonly hasTrackedChanges: boolean;
   readonly resourceMonitorChanged: boolean;
   readonly resourceMonitorBinaryMatchesInstalled: boolean;
+  readonly allowDirty?: boolean;
+  readonly allowNonMainBranch?: boolean;
+  readonly canRebuildResourceMonitor?: boolean;
 }): string | undefined {
-  if (input.branch !== "main") return "The local fork updater only runs on main.";
-  if (input.hasTrackedChanges) return "Commit or stash tracked changes before updating.";
-  if (input.resourceMonitorChanged) {
-    return "native/resource-monitor changed since the running app was built; refusing to reuse its Windows binary.";
+  if (!input.allowNonMainBranch && input.branch !== "main") {
+    return "The local fork updater only runs on main.";
   }
-  if (!input.resourceMonitorBinaryMatchesInstalled) {
-    return "The cached resource-monitor binary differs from the running app; refusing to reuse it.";
+  if (!input.allowDirty && input.hasTrackedChanges) {
+    return "Commit or stash tracked changes before updating.";
+  }
+  if (!input.canRebuildResourceMonitor) {
+    if (input.resourceMonitorChanged) {
+      return "native/resource-monitor changed since the running app was built; refusing to reuse its Windows binary.";
+    }
+    if (!input.resourceMonitorBinaryMatchesInstalled) {
+      return "The cached resource-monitor binary differs from the running app; refusing to reuse it.";
+    }
   }
   return undefined;
 }
@@ -154,6 +174,52 @@ function extractBalancedObject(source: string, start: number, label: string): st
   throw new LocalForkUpdateError({ reason: `Packaged public config ${label} is incomplete.` });
 }
 
+function readQuotedString(
+  source: string,
+  start: number,
+  key: string,
+): {
+  readonly value: string | undefined;
+  readonly nextCursor: number;
+} {
+  let cursor = start;
+  const quote = source[cursor];
+  if (quote !== '"' && quote !== "'" && quote !== "`") {
+    throw new LocalForkUpdateError({
+      reason: `Packaged public config has a non-literal ${key} value.`,
+    });
+  }
+
+  cursor += 1;
+  let value = "";
+  let closed = false;
+  for (; cursor < source.length; cursor += 1) {
+    const character = source[cursor]!;
+    if (character === quote) {
+      closed = true;
+      break;
+    }
+    if (character === "\\") {
+      const escaped = source[cursor + 1];
+      if (escaped !== quote && escaped !== "\\") {
+        throw new LocalForkUpdateError({
+          reason: `Packaged public config has an unsupported escape in ${key}.`,
+        });
+      }
+      value += escaped;
+      cursor += 1;
+    } else {
+      value += character;
+    }
+  }
+  if (!closed || !/^\s*\)/.test(source.slice(cursor + 1))) {
+    throw new LocalForkUpdateError({
+      reason: `Packaged public config has an incomplete ${key} value.`,
+    });
+  }
+  return { value: value || undefined, nextCursor: cursor + 1 };
+}
+
 function readConfigLiteral(object: string, key: string): string | undefined {
   const field = new RegExp(`(?:^|[,{])\\s*${key}\\s*:`).exec(object);
   if (!field)
@@ -173,41 +239,55 @@ function readConfigLiteral(object: string, key: string): string | undefined {
     });
   }
   cursor += expression[0].length;
-  const quote = object[cursor];
-  if (quote !== '"' && quote !== "'" && quote !== "`") {
-    throw new LocalForkUpdateError({
-      reason: `Packaged public config has a non-literal ${key} value.`,
-    });
-  }
+  return readQuotedString(object, cursor, key).value;
+}
 
-  cursor += 1;
-  let value = "";
-  let closed = false;
-  for (; cursor < object.length; cursor += 1) {
-    const character = object[cursor]!;
-    if (character === quote) {
-      closed = true;
-      break;
-    }
-    if (character === "\\") {
-      const escaped = object[cursor + 1];
-      if (escaped !== quote && escaped !== "\\") {
-        throw new LocalForkUpdateError({
-          reason: `Packaged public config has an unsupported escape in ${key}.`,
-        });
-      }
-      value += escaped;
-      cursor += 1;
-    } else {
-      value += character;
-    }
-  }
-  if (!closed || !/^\s*\)/.test(object.slice(cursor + 1))) {
+function readLocalBindingLiteral(
+  functionBody: string,
+  variableName: string,
+  key: string,
+): string | undefined {
+  const pattern = new RegExp(
+    `(?:^|[,;\\s(])(?:(?:let|const|var)\\s+)?${variableName}\\s*=\\s*[A-Za-z_$][\\w$]*\\(\\s*`,
+  );
+  const match = pattern.exec(functionBody);
+  if (!match) {
     throw new LocalForkUpdateError({
-      reason: `Packaged public config has an incomplete ${key} value.`,
+      reason: `Packaged public config is missing ${key} binding.`,
     });
   }
-  return value || undefined;
+  return readQuotedString(functionBody, match.index + match[0].length, key).value;
+}
+
+function readSplitConnectConfigBindings(
+  source: string,
+  beforeIndex: number,
+): {
+  readonly clerkPublishableKey: string | undefined;
+  readonly clerkJwtTemplate: string | undefined;
+  readonly relayUrl: string | undefined;
+} | null {
+  const windowStart = Math.max(0, beforeIndex - 4_000);
+  const windowText = source.slice(windowStart, beforeIndex);
+  const helperMatches = [
+    ...windowText.matchAll(
+      /return\s*\{\s*clerkPublishableKey\s*:\s*([A-Za-z_$][\w$]*)\s*,\s*clerkJwtTemplate\s*:\s*([A-Za-z_$][\w$]*)\s*,\s*relayUrl\s*:\s*([A-Za-z_$][\w$]*)\s*\}/g,
+    ),
+  ];
+  const helperReturn = helperMatches.at(-1);
+  if (!helperReturn || helperReturn.index === undefined) return null;
+  const functionStart = windowText.lastIndexOf("function ", helperReturn.index);
+  if (functionStart < 0) return null;
+  const functionBody = windowText.slice(functionStart, helperReturn.index);
+  return {
+    clerkPublishableKey: readLocalBindingLiteral(
+      functionBody,
+      helperReturn[1]!,
+      "clerkPublishableKey",
+    ),
+    clerkJwtTemplate: readLocalBindingLiteral(functionBody, helperReturn[2]!, "clerkJwtTemplate"),
+    relayUrl: readLocalBindingLiteral(functionBody, helperReturn[3]!, "relayUrl"),
+  };
 }
 
 function findConfigObjectField(object: string, key: string): string {
@@ -225,26 +305,55 @@ function findConfigObjectField(object: string, key: string): string {
 }
 
 export function parseBundledPublicConfig(source: string): PackagedConnectConfig {
-  const firstField = /\bclerkPublishableKey\s*:/.exec(source);
-  if (!firstField) {
+  const matches = [...source.matchAll(/\bclerkPublishableKey\s*:/g)];
+  if (matches.length === 0) {
     throw new LocalForkUpdateError({
       reason: "Packaged public config is missing clerkPublishableKey.",
     });
   }
-  const start = source.lastIndexOf("{", firstField.index);
-  if (start < 0) {
+  let selectedStart = -1;
+  let selectedObject: string | undefined;
+  for (const match of matches) {
+    const candidateStart = source.lastIndexOf("{", match.index);
+    if (candidateStart < 0) continue;
+    let candidateObject: string;
+    try {
+      candidateObject = extractBalancedObject(source, candidateStart, "object");
+    } catch {
+      continue;
+    }
+    if (selectedObject === undefined) {
+      selectedStart = candidateStart;
+      selectedObject = candidateObject;
+    }
+    if (/(?:^|[,{])\s*relayTracing\s*:\s*\{/.test(candidateObject)) {
+      selectedStart = candidateStart;
+      selectedObject = candidateObject;
+      break;
+    }
+  }
+  if (selectedStart < 0 || selectedObject === undefined) {
     throw new LocalForkUpdateError({ reason: "Packaged public config object was not found." });
   }
-  const object = extractBalancedObject(source, start, "object");
+  const object = selectedObject;
   const tracing = findConfigObjectField(object, "relayTracing");
   const hasCliOAuthClientId = /(?:^|[,{])\s*clerkCliOAuthClientId\s*:/.test(object);
+  const splitBindings = /(?:^|[,{])\s*clerkPublishableKey\s*:\s*[A-Za-z_$][\w$]*\s*[,}]/.test(
+    object,
+  )
+    ? readSplitConnectConfigBindings(source, selectedStart)
+    : null;
   return {
-    clerkPublishableKey: readConfigLiteral(object, "clerkPublishableKey"),
-    clerkJwtTemplate: readConfigLiteral(object, "clerkJwtTemplate"),
+    clerkPublishableKey: splitBindings
+      ? splitBindings.clerkPublishableKey
+      : readConfigLiteral(object, "clerkPublishableKey"),
+    clerkJwtTemplate: splitBindings
+      ? splitBindings.clerkJwtTemplate
+      : readConfigLiteral(object, "clerkJwtTemplate"),
     clerkCliOAuthClientId: hasCliOAuthClientId
       ? readConfigLiteral(object, "clerkCliOAuthClientId")
       : parseLegacyBundledCliOAuthClientId(source),
-    relayUrl: readConfigLiteral(object, "relayUrl"),
+    relayUrl: splitBindings ? splitBindings.relayUrl : readConfigLiteral(object, "relayUrl"),
     mobileOtlpTracesUrl: undefined,
     mobileOtlpTracesDataset: undefined,
     mobileOtlpTracesToken: undefined,
@@ -356,7 +465,10 @@ function readAsarPublicConfig(asarPath: string): PackagedConnectConfig {
       asarPath,
       entry.replaceAll("/", "\\").replace(/^\\+/, ""),
     ).toString("utf8");
-    if (content.includes("relayTracing")) {
+    if (
+      (content.includes("relayTracing") && content.includes("clerkPublishableKey")) ||
+      content.includes("VITE_HOSTED_APP_URL")
+    ) {
       configChunks.push(content);
     }
   }
@@ -456,7 +568,27 @@ function packageBuildMetadata(appAsarPath: string): {
   return parsePackagedBuildMetadata(Asar.extractFile(appAsarPath, "package.json").toString("utf8"));
 }
 
-export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(function* () {
+export interface UpdateLocalForkOptions {
+  readonly localOnly: boolean;
+  readonly allowDirty: boolean;
+  readonly skipSmoke: boolean;
+  readonly buildVersion: Option.Option<string>;
+  readonly installRoot: Option.Option<string>;
+  readonly fingerprint: Option.Option<string>;
+}
+
+const reportProgress = (percent: number) => Console.log(`[local-fork-progress] ${percent}`);
+
+export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(function* (
+  options: UpdateLocalForkOptions = {
+    localOnly: false,
+    allowDirty: false,
+    skipSmoke: false,
+    buildVersion: Option.none(),
+    installRoot: Option.none(),
+    fingerprint: Option.none(),
+  },
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repoRoot = yield* RepoRoot;
@@ -466,8 +598,11 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
       reason: "The local fork updater currently supports Windows only.",
     });
 
+  yield* reportProgress(5);
   const localAppData = yield* Config.String("LOCALAPPDATA");
-  const installRoot = path.join(localAppData, "T3CodeLocalFork");
+  const installRoot = Option.getOrElse(options.installRoot, () =>
+    path.join(localAppData, "T3CodeLocalFork"),
+  );
   const nativeRoot = path.join(installRoot, "native");
   const currentBuild = path.join(nativeRoot, "win-unpacked");
   const currentAppAsar = path.join(currentBuild, "resources", "app.asar");
@@ -493,10 +628,15 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     /^win-unpacked-update-[a-f0-9]{12}$/.test(name),
   );
   if (pending.length > 0) {
-    return yield* new LocalForkUpdateError({
-      reason:
-        "A staged update already exists. Relaunch the fork to activate it before updating again.",
-    });
+    if (!options.localOnly) {
+      return yield* new LocalForkUpdateError({
+        reason:
+          "A staged update already exists. Relaunch the fork to activate it before updating again.",
+      });
+    }
+    for (const stale of pending) {
+      yield* fs.remove(path.join(nativeRoot, stale), { recursive: true, force: true });
+    }
   }
 
   const branch = (yield* readCommand("git", ["branch", "--show-current"], repoRoot)).trim();
@@ -506,11 +646,33 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     repoRoot,
   );
   const currentBuildMetadata = packageBuildMetadata(currentAppAsar);
-  const installedBuildCommit = (yield* readCommand(
+  const installedBuildCommitOption = yield* readCommand(
     "git",
     ["rev-parse", "--verify", `${currentBuildMetadata.commitHash}^{commit}`],
     repoRoot,
-  )).trim();
+  ).pipe(
+    Effect.map((value) => value.trim()),
+    Effect.option,
+  );
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  const cargoBinDir = path.join(homeDirectory, ".cargo", "bin");
+  const userCargoExe = path.join(cargoBinDir, "cargo.exe");
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const cargoAvailable =
+    (yield* fs.exists(userCargoExe)) ||
+    (yield* spawner
+      .exitCode(
+        ChildProcess.make("cargo", ["--version"], {
+          cwd: repoRoot,
+          stdout: "ignore",
+          stderr: "ignore",
+        }),
+      )
+      .pipe(
+        Effect.map((code) => Number(code) === 0),
+        Effect.orElseSucceed(() => false),
+      ));
+
   const resourceMonitorTarget = resolveResourceMonitorRustTargets("win", "x64")[0]!;
   const resourceMonitorName = resourceMonitorExecutableName("win");
   const installedResourceMonitor = path.join(
@@ -528,80 +690,123 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     "release",
     resourceMonitorName,
   );
-  if (!(yield* fs.exists(installedResourceMonitor)) || !(yield* fs.exists(cachedResourceMonitor))) {
+  const bothResourceMonitorsExist =
+    (yield* fs.exists(installedResourceMonitor)) && (yield* fs.exists(cachedResourceMonitor));
+  if (!bothResourceMonitorsExist && !cargoAvailable) {
     return yield* new LocalForkUpdateError({
       reason: "The installed or cached Windows resource-monitor binary is missing.",
     });
   }
-  const resourceMonitorBinaryMatchesInstalled = resourceMonitorBinariesMatch(
-    yield* fs.readFile(installedResourceMonitor),
-    yield* fs.readFile(cachedResourceMonitor),
-  );
+  const resourceMonitorBinaryMatchesInstalled = bothResourceMonitorsExist
+    ? resourceMonitorBinariesMatch(
+        yield* fs.readFile(installedResourceMonitor),
+        yield* fs.readFile(cachedResourceMonitor),
+      )
+    : false;
   const initialPreflightError = validateForkUpdatePreflight({
     branch,
     hasTrackedChanges: status.trim().length > 0,
     resourceMonitorChanged: false,
     resourceMonitorBinaryMatchesInstalled,
+    allowDirty: options.allowDirty,
+    allowNonMainBranch: options.localOnly,
+    canRebuildResourceMonitor: cargoAvailable,
   });
   if (initialPreflightError) {
     return yield* new LocalForkUpdateError({ reason: initialPreflightError });
   }
   const head = (yield* readCommand("git", ["rev-parse", "--verify", "HEAD"], repoRoot)).trim();
-  yield* runCommand("git", ["fetch", "upstream", "main:refs/remotes/upstream/main"], repoRoot);
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const mergeBaseExitCode = Number(
-    yield* spawner.exitCode(
-      ChildProcess.make("git", ["merge-base", "HEAD", "upstream/main"], {
-        cwd: repoRoot,
-        stdout: "ignore",
-        stderr: "inherit",
-      }),
-    ),
-  );
-  const skipUpstreamMerge = shouldSkipUpstreamMerge(mergeBaseExitCode);
-  if (skipUpstreamMerge) {
-    yield* Console.log("No merge base with upstream/main; building from local main.");
-  } else if (mergeBaseExitCode !== 0) {
-    return yield* new LocalForkUpdateCommandError({
-      command: "git merge-base HEAD upstream/main",
-      exitCode: mergeBaseExitCode,
-    });
+  let skipUpstreamMerge = options.localOnly;
+  if (!options.localOnly) {
+    yield* runCommand("git", ["fetch", "upstream", "main:refs/remotes/upstream/main"], repoRoot);
+    const mergeBaseExitCode = Number(
+      yield* spawner.exitCode(
+        ChildProcess.make("git", ["merge-base", "HEAD", "upstream/main"], {
+          cwd: repoRoot,
+          stdout: "ignore",
+          stderr: "inherit",
+        }),
+      ),
+    );
+    skipUpstreamMerge = shouldSkipUpstreamMerge(mergeBaseExitCode);
+    if (skipUpstreamMerge) {
+      yield* Console.log("No merge base with upstream/main; building from local main.");
+    } else if (mergeBaseExitCode !== 0) {
+      return yield* new LocalForkUpdateCommandError({
+        command: "git merge-base HEAD upstream/main",
+        exitCode: mergeBaseExitCode,
+      });
+    }
   }
-  const resourceMonitorChangedSinceInstalledBuild =
-    (yield* readCommand(
-      "git",
-      ["diff", "--name-only", installedBuildCommit, "HEAD", "--", "native/resource-monitor"],
-      repoRoot,
-    )).trim().length > 0 ||
-    (!skipUpstreamMerge &&
-      (yield* readCommand(
+  const resourceMonitorChangedSinceInstalledBuild = Option.isSome(installedBuildCommitOption)
+    ? (yield* readCommand(
         "git",
         [
           "diff",
           "--name-only",
-          installedBuildCommit,
-          "upstream/main",
+          installedBuildCommitOption.value,
+          "HEAD",
           "--",
           "native/resource-monitor",
         ],
         repoRoot,
-      )).trim().length > 0);
+      )).trim().length > 0 ||
+      (!skipUpstreamMerge &&
+        (yield* readCommand(
+          "git",
+          [
+            "diff",
+            "--name-only",
+            installedBuildCommitOption.value,
+            "upstream/main",
+            "--",
+            "native/resource-monitor",
+          ],
+          repoRoot,
+        )).trim().length > 0)
+    : !resourceMonitorBinaryMatchesInstalled;
   const updatePreflightError = validateForkUpdatePreflight({
     branch,
     hasTrackedChanges: status.trim().length > 0,
     resourceMonitorChanged: resourceMonitorChangedSinceInstalledBuild,
     resourceMonitorBinaryMatchesInstalled,
+    allowDirty: options.allowDirty,
+    allowNonMainBranch: options.localOnly,
+    canRebuildResourceMonitor: cargoAvailable,
   });
   if (updatePreflightError) {
     return yield* new LocalForkUpdateError({ reason: updatePreflightError });
   }
+  const reuseResourceMonitor =
+    bothResourceMonitorsExist &&
+    resourceMonitorBinaryMatchesInstalled &&
+    !resourceMonitorChangedSinceInstalledBuild;
 
-  const publicConfig = readAsarPublicConfig(currentServerAsar);
-  if (!serverBundleMatchesPublicConfig(publicConfig, readAsarServerBundle(currentServerAsar))) {
+  yield* reportProgress(15);
+  const publicConfigResult = yield* Effect.try({
+    try: () => readAsarPublicConfig(currentServerAsar),
+    catch: (cause) =>
+      new LocalForkUpdateError({
+        reason:
+          cause instanceof Error
+            ? cause.message
+            : "Could not read packaged Connect configuration from the installed fork.",
+      }),
+  }).pipe(Effect.option);
+  let publicConfig: PackagedConnectConfig | undefined;
+  if (Option.isSome(publicConfigResult)) {
+    publicConfig = publicConfigResult.value;
+    if (!serverBundleMatchesPublicConfig(publicConfig, readAsarServerBundle(currentServerAsar))) {
+      return yield* new LocalForkUpdateError({
+        reason: "Installed server Connect settings differ from its packaged web configuration.",
+      });
+    }
+  } else if (!options.localOnly) {
     return yield* new LocalForkUpdateError({
-      reason: "Installed server Connect settings differ from its packaged web configuration.",
+      reason: "Could not read packaged Connect configuration from the installed fork.",
     });
   }
+
   const dependencyManifestPaths = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
   const incomingDependencyChanges = skipUpstreamMerge
     ? ""
@@ -648,10 +853,18 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     dependencyInstallPending = true;
   }
   const pathEnv = yield* Config.String("PATH").pipe(Config.withDefault(""));
-  const buildTools = path.join(localAppData, "T3CodeLocalFork", "build-tools");
+  const buildTools = path.join(installRoot, "build-tools");
   const env = {
-    ...loadRepoEnv({ baseEnv: envForPublicConfig(publicConfig) }),
-    PATH: [path.join(repoRoot, "node_modules", ".bin"), buildTools, pathEnv]
+    ...loadRepoEnv({
+      baseEnv: publicConfig ? envForPublicConfig(publicConfig) : process.env,
+      repoRoot,
+    }),
+    PATH: [
+      path.join(repoRoot, "node_modules", ".bin"),
+      buildTools,
+      ...(cargoAvailable ? [cargoBinDir] : []),
+      pathEnv,
+    ]
       .filter(Boolean)
       .join(";"),
   };
@@ -660,22 +873,31 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     yield* runCommand("vp.cmd", ["install", "--frozen-lockfile"], repoRoot, env);
     yield* fs.remove(dependencyInstallMarker);
   }
-  yield* runCommand(
-    "vp.cmd",
-    ["run", "check:changed", oldHead, "--concurrency", "1"],
-    repoRoot,
-    env,
-  );
-  if (!skipUpstreamMerge) {
+  if (!options.localOnly) {
     yield* runCommand(
       "vp.cmd",
-      ["run", "check:changed", "upstream/main", "--concurrency", "1"],
+      ["run", "check:changed", oldHead, "--concurrency", "1"],
       repoRoot,
       env,
     );
+    if (!skipUpstreamMerge) {
+      yield* runCommand(
+        "vp.cmd",
+        ["run", "check:changed", "upstream/main", "--concurrency", "1"],
+        repoRoot,
+        env,
+      );
+    }
   }
 
   const commit = (yield* readCommand("git", ["rev-parse", "--short=12", "HEAD"], repoRoot)).trim();
+  const dirtyDiff = yield* readCommand("git", ["diff", "HEAD"], repoRoot);
+  const dirtyHash =
+    dirtyDiff.length > 0
+      ? NodeCrypto.createHash("sha256").update(dirtyDiff).digest("hex").slice(0, 12)
+      : "clean";
+  const fingerprint = Option.getOrElse(options.fingerprint, () => `${commit}:${dirtyHash}`);
+  const targetVersion = Option.getOrElse(options.buildVersion, () => currentBuildMetadata.version);
   const candidateName = `win-unpacked-update-${commit}`;
   const candidatePath = path.join(nativeRoot, candidateName);
   if (yield* fs.exists(candidatePath)) {
@@ -688,21 +910,23 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
     prefix: ".local-fork-update-",
   });
   const artifactsDir = path.join(work, "artifacts");
+  yield* reportProgress(25);
   yield* runCommand(
     node,
     [
       path.join(repoRoot, "scripts", "build-desktop-artifact.ts"),
-      ...createForkUpdateBuildArguments(currentBuildMetadata.version, artifactsDir),
+      ...createForkUpdateBuildArguments(targetVersion, artifactsDir),
     ],
     repoRoot,
     {
       ...env,
       T3CODE_DESKTOP_DEV_BRANDING: "true",
-      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+      ...(reuseResourceMonitor ? { T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true" } : {}),
       T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true",
     },
   );
 
+  yield* reportProgress(80);
   const packagedBuild = path.join(artifactsDir, "win-unpacked");
   const packagedExecutable = path.join(packagedBuild, "C3 Code.exe");
   const packagedServerAsar = path.join(packagedBuild, "resources", "server.asar");
@@ -731,38 +955,95 @@ export const updateLocalFork = Effect.fn("localForkUpdate.updateLocalFork")(func
       ),
     ),
   );
-  if (!publicConfigsMatch(publicConfig, readAsarPublicConfig(packagedServerAsar))) {
-    return yield* new LocalForkUpdateError({
-      reason: "Packaged Connect configuration differs from the installed fork.",
-    });
+  if (publicConfig) {
+    if (!publicConfigsMatch(publicConfig, readAsarPublicConfig(packagedServerAsar))) {
+      return yield* new LocalForkUpdateError({
+        reason: "Packaged Connect configuration differs from the installed fork.",
+      });
+    }
+    if (!serverBundleMatchesPublicConfig(publicConfig, readAsarServerBundle(packagedServerAsar))) {
+      return yield* new LocalForkUpdateError({
+        reason: "Packaged server Connect settings differ from the installed fork.",
+      });
+    }
   }
-  if (!serverBundleMatchesPublicConfig(publicConfig, readAsarServerBundle(packagedServerAsar))) {
-    return yield* new LocalForkUpdateError({
-      reason: "Packaged server Connect settings differ from the installed fork.",
-    });
+  yield* reportProgress(90);
+  if (!options.skipSmoke) {
+    yield* runCommand(
+      node,
+      [
+        path.join(repoRoot, "scripts", "smoke-desktop-app.ts"),
+        "--executable",
+        packagedExecutable,
+        "--artifacts-dir",
+        path.join(work, "smoke-artifacts"),
+      ],
+      repoRoot,
+      env,
+    );
   }
-  yield* runCommand(
-    node,
-    [
-      path.join(repoRoot, "scripts", "smoke-desktop-app.ts"),
-      "--executable",
-      packagedExecutable,
-      "--artifacts-dir",
-      path.join(work, "smoke-artifacts"),
-    ],
-    repoRoot,
-    env,
-  );
 
+  const appliedMarker = path.join(packagedBuild, ".local-fork-applied");
+  const appliedMarkerJson = yield* encodeAppliedMarker({
+    commit,
+    dirtyHash,
+    fingerprint,
+    version: nextMetadata.version,
+  });
+  yield* fs.writeFileString(appliedMarker, `${appliedMarkerJson}\n`);
   const readyMarker = path.join(packagedBuild, ".local-fork-ready");
-  yield* fs.writeFileString(readyMarker, `${commit}\n`);
+  yield* fs.writeFileString(readyMarker, `${commit}\n${nextMetadata.version}\n${fingerprint}\n`);
   yield* fs.rename(packagedBuild, candidatePath);
+
+  const repoMarker = path.join(installRoot, ".local-fork-repo");
+  yield* fs.writeFileString(repoMarker, `${repoRoot}\n`);
+  const sourceLauncher = path.join(repoRoot, "fork", "windows", "launch.ps1");
+  const installedLauncher = path.join(installRoot, "Start C3 Code.ps1");
+  const legacyLauncher = path.join(installRoot, "Start T3 Code Local Fork.ps1");
+  if (yield* fs.exists(sourceLauncher)) {
+    yield* fs.copyFile(sourceLauncher, installedLauncher);
+    if (yield* fs.exists(legacyLauncher)) {
+      yield* fs.copyFile(sourceLauncher, legacyLauncher);
+    }
+  }
+  yield* reportProgress(100);
   yield* Console.log(
-    `Staged verified fork update ${commit}; quit and reopen the fork to activate it.`,
+    `Staged verified fork update ${commit} (${nextMetadata.version}); quit and reopen the fork to activate it.`,
   );
 });
 
-const command = Command.make("local-fork-update", {}, updateLocalFork).pipe(
+const command = Command.make(
+  "local-fork-update",
+  {
+    localOnly: Flag.Boolean("local-only").pipe(
+      Flag.withDescription(
+        "Build from the current local checkout without fetching or merging upstream.",
+      ),
+      Flag.withDefault(false),
+    ),
+    allowDirty: Flag.Boolean("allow-dirty").pipe(
+      Flag.withDescription("Allow building when the working tree has uncommitted tracked changes."),
+      Flag.withDefault(false),
+    ),
+    skipSmoke: Flag.Boolean("skip-smoke").pipe(
+      Flag.withDescription("Skip launching the smoke test executable after payload validation."),
+      Flag.withDefault(false),
+    ),
+    buildVersion: Flag.String("build-version").pipe(
+      Flag.withDescription("Override the packaged desktop version string."),
+      Flag.optional,
+    ),
+    installRoot: Flag.String("install-root").pipe(
+      Flag.withDescription("Override the local fork install root directory."),
+      Flag.optional,
+    ),
+    fingerprint: Flag.String("fingerprint").pipe(
+      Flag.withDescription("Override the worktree fingerprint recorded in the staged update."),
+      Flag.optional,
+    ),
+  },
+  updateLocalFork,
+).pipe(
   Command.withDescription("Merge upstream main and stage a verified local Windows fork update."),
 );
 

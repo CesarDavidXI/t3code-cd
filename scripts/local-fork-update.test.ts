@@ -144,6 +144,40 @@ describe("local fork updater", () => {
     ).toBe("oauthapp_123");
   });
 
+  it("recovers Connect config from split resolveConnectConfig bundles", () => {
+    expect(
+      parseBundledPublicConfig(
+        "function zKt(){let e=SG(`pk_live_split`),t=SG(`t3-relay`),n=SG(`https://relay.t3.codes`);if(!e&&!t&&!n&&typeof window<`u`){let e=window.desktopBridge?.connectConfig;if(e)return e}return{clerkPublishableKey:e,clerkJwtTemplate:t,relayUrl:n}}function CG(){let{clerkPublishableKey:e,clerkJwtTemplate:t,relayUrl:n}=zKt();return{clerkPublishableKey:e,clerkJwtTemplate:t,clerkCliOAuthClientId:SG(`oauthapp_split`),relayUrl:dht(n??``),relayTracing:{tracesUrl:RKt(`https://traces.example`),tracesDataset:SG(`ds`),tracesToken:SG(`tok`)}}}",
+      ),
+    ).toEqual({
+      clerkPublishableKey: "pk_live_split",
+      clerkJwtTemplate: "t3-relay",
+      clerkCliOAuthClientId: "oauthapp_split",
+      relayUrl: "https://relay.t3.codes",
+      mobileOtlpTracesUrl: undefined,
+      mobileOtlpTracesDataset: undefined,
+      mobileOtlpTracesToken: undefined,
+      relayClientOtlpTracesUrl: "https://traces.example",
+      relayClientOtlpTracesDataset: "ds",
+      relayClientOtlpTracesToken: "tok",
+      hostedAppUrl: undefined,
+    });
+  });
+
+  it("allows dirty checkouts and resource-monitor rebuilds when opted in", () => {
+    expect(
+      validateForkUpdatePreflight({
+        branch: "feature",
+        hasTrackedChanges: true,
+        resourceMonitorChanged: true,
+        resourceMonitorBinaryMatchesInstalled: false,
+        allowDirty: true,
+        allowNonMainBranch: true,
+        canRebuildResourceMonitor: true,
+      }),
+    ).toBeUndefined();
+  });
+
   it("fails closed when the packaged config cannot be parsed completely", () => {
     expect(() => parseBundledPublicConfig("export const config = {};")).toThrow(
       /clerkPublishableKey/,

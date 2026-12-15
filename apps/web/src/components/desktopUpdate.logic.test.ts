@@ -4,6 +4,8 @@ import type { DesktopUpdateState } from "@t3tools/contracts";
 import {
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateActionError,
+  getDesktopUpdateReleaseHistoryUrl,
+  getDesktopUpdateReleaseUrl,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
 } from "./desktopUpdate.logic";
@@ -99,5 +101,14 @@ describe("desktop update button state", () => {
       downloadedVersion: "1.1.0",
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
+  });
+
+  it("defaults release links to the C3 Code fork repository", () => {
+    expect(getDesktopUpdateReleaseHistoryUrl(undefined)).toBe(
+      "https://github.com/CesarDavidXI/t3code-cd/releases",
+    );
+    expect(getDesktopUpdateReleaseUrl("0.1.15-nightly.20260420.1", undefined)).toBe(
+      "https://github.com/CesarDavidXI/t3code-cd/releases/tag/v0.1.15-nightly.20260420.1",
+    );
   });
 });

@@ -216,3 +216,69 @@ it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
     }
   },
 );
+
+it.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
+  "supports -InstallRoot, waits for -WaitForPid to exit, and prunes older backup builds",
+  () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fork-launch-"));
+    try {
+      const native = NodePath.join(root, "native");
+      const makeBuild = (name: string, value: string, mtimeMs?: number) => {
+        const directory = NodePath.join(native, name);
+        NodeFS.mkdirSync(directory, { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(directory, "C3 Code.exe"), value);
+        if (mtimeMs !== undefined) {
+          const timestampSeconds = mtimeMs / 1000;
+          NodeFS.utimesSync(directory, timestampSeconds, timestampSeconds);
+        }
+        return directory;
+      };
+      makeBuild("win-unpacked", "previous");
+      makeBuild(
+        "win-unpacked-previous-11111111111111111111111111111111",
+        "oldest",
+        1_700_000_000_000,
+      );
+      makeBuild(
+        "win-unpacked-previous-22222222222222222222222222222222",
+        "middle",
+        1_700_000_100_000,
+      );
+      const candidate = makeBuild("win-unpacked-update-eeeeeeeeeeee", "new");
+      NodeFS.writeFileSync(NodePath.join(candidate, ".local-fork-ready"), "");
+
+      const sleeper = NodeChildProcess.spawn(
+        process.execPath,
+        ["-e", "setTimeout(() => process.exit(0), 250)"],
+        { stdio: "ignore" },
+      );
+      const result = NodeChildProcess.spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-File",
+          launcher,
+          "-InstallRoot",
+          root,
+          "-WaitForPid",
+          String(sleeper.pid),
+          "-ApplyOnly",
+        ],
+        { encoding: "utf8" },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(
+        NodeFS.readFileSync(NodePath.join(native, "win-unpacked", "C3 Code.exe"), "utf8"),
+      ).toBe("new");
+      const backups = NodeFS.readdirSync(native).filter((name) =>
+        name.startsWith("win-unpacked-previous-"),
+      );
+      expect(backups).toHaveLength(2);
+      expect(backups).not.toContain("win-unpacked-previous-11111111111111111111111111111111");
+      expect(backups).toContain("win-unpacked-previous-22222222222222222222222222222222");
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

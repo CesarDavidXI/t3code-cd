@@ -69,6 +69,7 @@ const CHANNEL_CHANGE_RETRY_DELAY = Duration.seconds(1);
 const CHANNEL_CHANGE_RETRIES = 30;
 const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
 const AUTO_UPDATE_POLL_INTERVAL = "1 hour";
+const LOCAL_SOURCE_POLL_INTERVAL = "30 seconds";
 const AUTO_UPDATE_RETRY_DELAY = "2 minutes";
 const UPDATE_CHECK_WAIT = Duration.seconds(90);
 // The Windows installer can take over a minute to replace the app (Defender scans the payload), and
@@ -512,6 +513,8 @@ export const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     ));
 
+  const isLocalSource = electronUpdater.isLocalSource === true;
+
   const resolveDisabledReason = Effect.sync(() => {
     return Option.fromNullishOr(
       getAutoUpdateDisabledReason({
@@ -524,7 +527,10 @@ export const make = Effect.gen(function* () {
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
         hasUpdateFeedConfig:
-          Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+          Option.isSome(appUpdateYmlConfig) ||
+          mockUpdates ||
+          policy.feedUrl !== undefined ||
+          isLocalSource,
       }),
     );
   });
@@ -1191,7 +1197,11 @@ export const make = Effect.gen(function* () {
         return;
     }
     const state = yield* Ref.get(updateStateRef);
-    if (state.status === "available" && state.availableVersion !== previousInstallTarget) {
+    if (
+      !isLocalSource &&
+      state.status === "available" &&
+      state.availableVersion !== previousInstallTarget
+    ) {
       yield* downloadAvailableUpdate(false);
     }
   });
@@ -1216,11 +1226,12 @@ export const make = Effect.gen(function* () {
     );
 
   const startUpdatePollers: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
+    const pollInterval = isLocalSource ? LOCAL_SOURCE_POLL_INTERVAL : AUTO_UPDATE_POLL_INTERVAL;
     yield* forkPoller("startup", (poll) =>
       Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(Effect.andThen(poll)),
     );
     yield* forkPoller("poll", (poll) =>
-      Effect.sleep(AUTO_UPDATE_POLL_INTERVAL).pipe(Effect.andThen(poll), Effect.forever),
+      Effect.sleep(pollInterval).pipe(Effect.andThen(poll), Effect.forever),
     );
     // A machine that slept through releases checks when it wakes, not at the next interval.
     const resumes = yield* Queue.sliding<void>(1);
