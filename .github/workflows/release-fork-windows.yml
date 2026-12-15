@@ -81,6 +81,7 @@ jobs:
         shell: bash
         env:
           T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+          T3CODE_DESKTOP_WINDOWS_PAYLOAD_FILE_LIMIT: "250"
         run: |
           vp run dist:desktop:artifact \
             --platform win \
